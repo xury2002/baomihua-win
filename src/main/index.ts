@@ -212,6 +212,11 @@ redirectUserData()
 // 必须在 app ready 之前设置；E-AC-3 等仍不支持的音轨会由兼容性检测回退官方转码流。
 app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks')
 
+// 统一窗口 / 全屏的视频色彩：Windows 下 Chromium 窗口模式会按显示器 ICC 配置做一次色彩管理，
+// 而全屏走硬件覆盖层直出，导致同一画面全屏更鲜艳、非全屏发灰（饱和度不一致）。
+// 强制按 sRGB 输出后两条渲染路径结果一致；必须在 app ready 之前设置。
+app.commandLine.appendSwitch('force-color-profile', 'srgb')
+
 let mainWindow: BrowserWindow | null = null
 let startupUpdate: Promise<AvailableAppUpdate | null> | null = null
 
