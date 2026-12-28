@@ -1,7 +1,7 @@
 import { brotliCompressSync, brotliDecompressSync, deflateRawSync, inflateRawSync, constants as zlibConstants } from 'node:zlib'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, net } from 'electron'
 import type {
   ConfigSharePayload,
   FavoriteChannel,
@@ -33,10 +33,71 @@ const MAX_CODE_LEN = 2 * 1024 * 1024
 const SITE_KEY = 'site-favorites'
 const LIVE_KEY = 'live-favorites'
 
-/** 云端 JSON 中转：使用免注册公共粘贴服务 paste.rs，上传后返回 5 位字母数字短码 */
-const PASTE_BASE = 'https://paste.rs/'
-const CLOUD_KEY_RE = /^[A-Za-z0-9]{5}$/
-const PASTE_URL_RE = /^(?:https?:\/\/)?paste\.rs\/([A-Za-z0-9]{4,16})\/?$/i
+/**
+ * 云端 JSON 中转：使用免注册公共粘贴服务，上传后返回字母数字短码。
+ * paste.rs 目前经常返回 400/503，改为多个服务依次兜底：envs.sh（8 位）→ paste.rs（5 位）→ paste.c-net.org（两个单词）。
+ */
+const CLOUD_KEY_RE = /^[A-Za-z0-9]{4,24}$/
+const PASTE_URL_RE = /^(?:https?:\/\/)?(?:envs\.sh|paste\.rs|paste\.c-net\.org)\/([A-Za-z0-9]{4,24})(?:\.txt)?\/?$/i
+
+interface CloudProvider {
+  id: string
+  /** 短码对应的完整链接前缀（用于展示/复制） */
+  base: string
+  uploadUrl: string
+  getUrl: (code: string) => string
+  parseCode: (text: string) => string
+}
+
+const CLOUD_PROVIDERS: CloudProvider[] = [
+  {
+    id: 'envs.sh',
+    base: 'https://envs.sh/',
+    uploadUrl: 'https://envs.sh',
+    getUrl: (code) => `https://envs.sh/${code}.txt`,
+    parseCode: (text) => text.match(/https?:\/\/envs\.sh\/([A-Za-z0-9]{4,24})(?:\.txt)?/i)?.[1] ?? ''
+  },
+  {
+    id: 'paste.rs',
+    base: 'https://paste.rs/',
+    uploadUrl: 'https://paste.rs/',
+    getUrl: (code) => `https://paste.rs/${code}`,
+    parseCode: (text) => text.match(/https?:\/\/paste\.rs\/([A-Za-z0-9]{4,24})/i)?.[1] ?? ''
+  },
+  {
+    id: 'paste.c-net.org',
+    base: 'https://paste.c-net.org/',
+    uploadUrl: 'https://paste.c-net.org/',
+    getUrl: (code) => `https://paste.c-net.org/${code}`,
+    parseCode: (text) => text.match(/https?:\/\/paste\.c-net\.org\/([A-Za-z0-9]{4,24})/i)?.[1] ?? ''
+  }
+]
+
+/**
+ * 主进程里用 Electron 的 net.fetch：走 Chromium 网络栈，会自动遵循系统代理（VPN / 加速器），
+ * 而 Node 自带的 fetch 会无视系统代理，导致开了代理反而连不上公共粘贴服务。
+ */
+function cloudFetch(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const opts: RequestInit = { ...init, signal: controller.signal }
+  const done = (): void => clearTimeout(timer)
+  try {
+    const n = net as unknown as { fetch?: (u: string, o?: RequestInit) => Promise<Response> } | undefined
+    if (n && typeof n.fetch === 'function') {
+      return n.fetch(url, opts).finally(done)
+    }
+  } catch {
+    /* 回退到全局 fetch */
+  }
+  return fetch(url, opts).finally(done)
+}
+
+function describeCloudError(err: unknown): string {
+  const e = err as Error & { name?: string; cause?: { code?: string } }
+  if (e?.name === 'AbortError' || e?.name === 'TimeoutError') return '超时'
+  return e?.cause?.code || e?.message || '网络错误'
+}
 /** 云端压缩标记：大分享（如含大量直播线路）先 Brotli 压缩再上传，避免公共粘贴服务体积上限 */
 const CLOUD_COMPRESSED_PREFIX = 'YHC-'
 const CLOUD_COMPRESS_THRESHOLD = 24 * 1024
@@ -492,7 +553,7 @@ function decompressCloudPayload(text: string): string {
   return brotliDecompressSync(fromBase64Url(text.slice(CLOUD_COMPRESSED_PREFIX.length))).toString('utf8')
 }
 
-/** 把分享 JSON 文本上传到公共粘贴服务，返回 5 位字母数字短码 */
+/** 把分享 JSON 文本上传到公共粘贴服务，返回字母数字短码（多个服务依次兜底） */
 export async function uploadShareJson(payload: SharePayload | ConfigSharePayload): Promise<CloudUploadResult> {
   // 配置源分享上传时补 createdAt，让云端短码保留 1 天有效期（导出文件则不带，可长期导入）
   const json =
@@ -510,80 +571,112 @@ export async function uploadShareJson(payload: SharePayload | ConfigSharePayload
   if (Buffer.byteLength(body, 'utf8') > CLOUD_MAX_UPLOAD_BYTES) {
     return { ok: false, error: '分享内容过大（含大量直播线路），云端无法承载，请减少勾选的直播源，或改用「导出 JSON 文件」' }
   }
-  try {
-    const res = await fetch(PASTE_BASE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'User-Agent': CLOUD_UA },
-      body,
-      signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
-    })
-    if (!res.ok) {
-      const hint = res.status >= 500
-        ? '云端服务繁忙或内容过大，请稍后重试；若仍失败请改用「导出 JSON 文件」'
-        : '请稍后重试'
-      return { ok: false, error: `云端上传失败（HTTP ${res.status}），${hint}` }
+  const failures: string[] = []
+  for (const provider of CLOUD_PROVIDERS) {
+    try {
+      const res = await cloudFetch(
+        provider.uploadUrl,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'User-Agent': CLOUD_UA },
+          body
+        },
+        CLOUD_TIMEOUT_MS
+      )
+      if (!res.ok) {
+        failures.push(`${provider.id} HTTP ${res.status}`)
+        continue
+      }
+      const respText = (await res.text()).trim()
+      const code = provider.parseCode(respText) || (CLOUD_KEY_RE.test(respText) ? respText : '')
+      if (!code) {
+        failures.push(`${provider.id} 返回格式异常`)
+        continue
+      }
+      return { ok: true, code, url: `${provider.base}${code}` }
+    } catch (err) {
+      failures.push(`${provider.id} ${describeCloudError(err)}`)
     }
-    const respText = (await res.text()).trim()
-    const code = respText.match(PASTE_URL_RE)?.[1] ?? respText.split('/').pop()?.trim()
-    if (!code || !CLOUD_KEY_RE.test(code)) {
-      return { ok: false, error: '云端返回的短码格式异常，请改用本地分享码' }
-    }
-    return { ok: true, code, url: `${PASTE_BASE}${code}` }
-  } catch (err) {
-    return { ok: false, error: `无法连接云端分享服务：${(err as Error).message}` }
+  }
+  const detail = failures.length ? `：${failures.join('；')}` : ''
+  return {
+    ok: false,
+    error: `云端上传失败（公共分享服务暂时不可用${detail}）。请检查网络后重试，或改用「导出 JSON 文件」`
   }
 }
 
-/** 凭 5 位短码（或 paste.rs 链接）从云端取回 JSON 并校验 */
+/** 依次向各公共粘贴服务按短码取回文本，任一成功即返回 */
+async function fetchCloudText(code: string): Promise<{ text?: string; error?: string }> {
+  const failures: string[] = []
+  let sawNotFound = false
+  for (const provider of CLOUD_PROVIDERS) {
+    try {
+      const res = await cloudFetch(
+        provider.getUrl(code),
+        { method: 'GET', headers: { 'User-Agent': CLOUD_UA } },
+        CLOUD_TIMEOUT_MS
+      )
+      if (res.status === 404) {
+        sawNotFound = true
+        continue
+      }
+      if (!res.ok) {
+        failures.push(`${provider.id} HTTP ${res.status}`)
+        continue
+      }
+      return { text: await res.text() }
+    } catch (err) {
+      failures.push(`${provider.id} ${describeCloudError(err)}`)
+    }
+  }
+  if (sawNotFound && !failures.length) return { error: '云端短码不存在或已过期' }
+  const detail = failures.length ? `（${failures.join('；')}）` : ''
+  return { error: `无法连接云端分享服务${detail}` }
+}
+
+/** 凭短码（或云端链接）从公共粘贴服务取回 JSON 并校验 */
 async function fetchCloudJson(input: string): Promise<ShareInspectResult> {
   const trimmed = input.trim().replace(/^\uFEFF/, '')
   const code = trimmed.match(PASTE_URL_RE)?.[1] ?? trimmed
   if (!CLOUD_KEY_RE.test(code)) {
-    return { ok: false, error: '云端短码应为 5 位字母数字，请检查后重试' }
+    return { ok: false, error: '云端短码应为字母数字，请检查后重试' }
   }
+  const got = await fetchCloudText(code)
+  if (got.error || got.text === undefined) {
+    return { ok: false, error: got.error ?? '无法连接云端分享服务' }
+  }
+  const text = got.text
+  if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BYTES) {
+    return { ok: false, error: '云端分享内容过大' }
+  }
+  let payloadText: string
   try {
-    const res = await fetch(`${PASTE_BASE}${code}`, {
-      method: 'GET',
-      headers: { 'User-Agent': CLOUD_UA },
-      signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS)
-    })
-    if (res.status === 404) return { ok: false, error: '云端短码不存在或已过期' }
-    if (!res.ok) return { ok: false, error: `云端取回失败（HTTP ${res.status}）` }
-    const text = await res.text()
-    if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BYTES) {
-      return { ok: false, error: '云端分享内容过大' }
-    }
-    let payloadText: string
-    try {
-      payloadText = decompressCloudPayload(text.trim())
-    } catch {
-      return { ok: false, error: '云端分享内容已损坏或无法解压' }
-    }
-    const inspected = inspectShareJson(payloadText)
-    if (!inspected.ok) {
-      return {
-        ok: false,
-        expired: inspected.expired,
-        createdAt: inspected.createdAt,
-        error: inspected.expired
-          ? '云端分享已超过 1 天有效期'
-          : (inspected.error ?? '云端内容不是有效的分享 JSON')
-      }
-    }
-    return inspected
-  } catch (err) {
-    return { ok: false, error: `无法连接云端分享服务：${(err as Error).message}` }
+    payloadText = decompressCloudPayload(text.trim())
+  } catch {
+    return { ok: false, error: '云端分享内容已损坏或无法解压' }
   }
+  const inspected = inspectShareJson(payloadText)
+  if (!inspected.ok) {
+    return {
+      ok: false,
+      expired: inspected.expired,
+      createdAt: inspected.createdAt,
+      error: inspected.expired
+        ? '云端分享已超过 1 天有效期'
+        : (inspected.error ?? '云端内容不是有效的分享 JSON')
+    }
+  }
+  return inspected
 }
 
-/** 统一解析入口：自动识别本地压缩分享码（YH1/YH2）、分享 JSON 文本、云端 5 位短码 */
+/** 统一解析入口：自动识别本地压缩分享码（YH1/YH2）、分享 JSON 文本、云端短码 */
 export async function inspectShare(code: string): Promise<ShareInspectResult> {
   const text = code.trim().replace(/^\uFEFF/, '')
   if (!text) return { ok: false, error: '请填入分享码' }
   if (text.startsWith(PREFIX_COMPACT) || text.startsWith(PREFIX)) return decodeRaw(text)
   if (text.startsWith('{')) return inspectShareJson(text)
   if (PASTE_URL_RE.test(text) || CLOUD_KEY_RE.test(text)) return fetchCloudJson(text)
-  return { ok: false, error: '分享码格式不正确（支持 YH 分享码、5 位云端短码或分享 JSON）' }
+  return { ok: false, error: '分享码格式不正确（支持 YH 分享码、云端短码或分享 JSON）' }
 }
 
 /** 把标准配置源分享落地成一条独立的新配置源（本地 JSON 文件 + addSource + syncSource） */

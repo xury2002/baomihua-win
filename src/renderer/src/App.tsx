@@ -166,12 +166,12 @@ function FirstRun({ onShared }: { onShared: () => void }): JSX.Element {
         <div className="first-run-share">
           <div className="first-run-share-title">
             <Icon name="link" size={14} />
-            已有朋友发来的 5 位云端短码、分享码或分享文件？填入即可接收站点与直播源
+            已有朋友发来的云端短码、分享码或分享文件？填入即可接收站点与直播源
           </div>
           <textarea
             className="input first-run-share-code"
             rows={3}
-            placeholder="填入 5 位云端短码，或粘贴 YH 分享码 / 分享 JSON，或点「从文件读取」"
+            placeholder="填入云端短码，或粘贴 YH 分享码 / 分享 JSON，或点「从文件读取」"
             value={code}
             onChange={(e) => {
               setCode(e.target.value)

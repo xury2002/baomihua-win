@@ -159,7 +159,7 @@ export function ShareCenter(): JSX.Element {
       }))
   }), [configName, sites, jarByKey, extByKey, livePool, selSites, selLive, refreshByUrl])
 
-  /** 把分享 JSON 上传到公共粘贴服务，得到 5 位云端短码 */
+  /** 把分享 JSON 上传到公共粘贴服务，得到云端短码 */
   const uploadCloud = useCallback(async (): Promise<void> => {
     if (!allSelected) return
     setCloudUploading(true)
@@ -481,7 +481,7 @@ export function ShareCenter(): JSX.Element {
           <div>
             <div className="section-title">接收分享 / 导入配置源</div>
             <div className="text-3 fs-12">
-              填入 5 位云端短码、粘贴分享 JSON，或选择配置源 .json / .yhshare 文件，可先预览再导入；
+              填入云端短码、粘贴分享 JSON，或选择配置源 .json / .yhshare 文件，可先预览再导入；
               导入后自动新建为一条配置源（兼容旧版分享码与收藏导入）。
             </div>
           </div>
@@ -489,7 +489,7 @@ export function ShareCenter(): JSX.Element {
         <div className="share-receive-row">
           <textarea
             className="input share-code-text"
-            placeholder="填入 5 位云端短码，或粘贴 YH 分享码 / 分享 JSON，或点下方「从文件读取」"
+            placeholder="填入云端短码，或粘贴 YH 分享码 / 分享 JSON，或点下方「从文件读取」"
             value={receiveCode}
             rows={3}
             onChange={(e) => {
