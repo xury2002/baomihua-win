@@ -103,6 +103,8 @@ export const IPC = {
 
   /** 首页内容位。force=true 时忽略缓存重新拉一遍 */
   homeSections: 'home:sections',
+  /** 首页分类轨道（大图轮播下方的横向分类行） */
+  homeRails: 'home:rails',
 
   netdiskList: 'netdisk:list',
   netdiskCheck: 'netdisk:check',

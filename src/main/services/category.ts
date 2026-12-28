@@ -1,4 +1,4 @@
-import type { CategoryBucket, CategoryPage, CategorySub, Site, SiteClass, SiteSearchResult, Vod } from '@shared/types'
+import type { CategoryBucket, CategoryPage, CategorySub, HomeRail, Site, SiteClass, SiteSearchResult, Vod } from '@shared/types'
 import { buildCmsBrowseUrl, buildCmsUrl, asArray, isCmsOk, parseCmsResponse } from './cms'
 import { fetchText } from './http'
 import { cmsItemToVod } from './search'
@@ -37,6 +37,7 @@ let categoryGeneration = 0
 export function clearCategoryCache(): void {
   classCache.clear()
   inflight.clear()
+  railCache = null
   // inflight.clear() 只是让后来者重新发请求，**已经在飞的那次**跑完照样会
   // 把结果写进 classCache —— 于是上一套源的分类树又盖回来了。用代次号挡住。
   categoryGeneration++
@@ -337,4 +338,73 @@ export async function browseCategory(bucket: string, sub = '', page = 1): Promis
   // 各站点能翻到的深度不一样，取最深的那个，界面上至少能一直翻到某一站到底
   const pageCount = Math.max(page, ...siteDepth)
   return { page, pageCount, bucket, sub, results }
+}
+
+/** 首页分类轨道：每个顶级分类取第一页（最多 18 条）做一行横向卡片 */
+const RAIL_LIMIT = 18
+const RAIL_TTL = 10 * 60 * 1000
+/** 首页最多展示几条分类轨道，避免首屏请求过多 */
+const RAIL_MAX_BUCKETS = 8
+/** 每个轨道最多取几个子分类合并（「全部」会拆成多个请求，这里限制上限） */
+const RAIL_MAX_SUBS = 2
+let railCache: { key: string; at: number; rails: HomeRail[] } | null = null
+
+export async function listHomeRails(force = false): Promise<HomeRail[]> {
+  const settings = await getSettings()
+  const selectedKey = Array.isArray(settings.homeSites) ? (settings.homeSites[0] ?? '').trim() : ''
+  if (!selectedKey) return []
+
+  const site = (await getSites()).find(
+    (s) =>
+      s.key === selectedKey &&
+      s.enabled &&
+      !s.unsupported &&
+      (s.type === 3 || s.type === 4 || s.type === 'xml_cms' || isSpiderSite(s))
+  )
+  if (!site) return []
+
+  const cacheKey = `${site.key}::${site.api}`
+  if (!force && railCache && railCache.key === cacheKey && Date.now() - railCache.at < RAIL_TTL) {
+    return railCache.rails
+  }
+
+  const buckets = (await listCategories()).slice(0, RAIL_MAX_BUCKETS)
+  if (!buckets.length) return []
+
+  interface RailJob {
+    railIndex: number
+    ids: string[]
+  }
+  const jobs: RailJob[] = []
+  buckets.forEach((bucket, railIndex) => {
+    for (const sub of bucket.subs.slice(0, RAIL_MAX_SUBS)) {
+      const entry = sub.sites.find((x) => x.siteKey === site.key)
+      if (entry?.typeIds.length) jobs.push({ railIndex, ids: entry.typeIds })
+    }
+  })
+  if (!jobs.length) return []
+
+  const pages: Array<SitePage | undefined> = new Array(jobs.length)
+  const concurrency = Math.max(1, Math.min(6, settings.concurrency ?? 6))
+  let cursor = 0
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const index = cursor++
+      if (index >= jobs.length) return
+      pages[index] = await browseSite(site, jobs[index].ids, 1, RAIL_LIMIT)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => worker()))
+
+  const rails: HomeRail[] = []
+  buckets.forEach((bucket, railIndex) => {
+    const lists = jobs
+      .map((job, i) => (job.railIndex === railIndex ? (pages[i]?.result.list ?? []) : []))
+      .filter((list) => list.length)
+    const items = interleave(lists).slice(0, RAIL_LIMIT)
+    if (items.length >= 4) rails.push({ bucket: bucket.name, items })
+  })
+
+  railCache = { key: cacheKey, at: Date.now(), rails }
+  return rails
 }

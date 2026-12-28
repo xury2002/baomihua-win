@@ -292,6 +292,8 @@ export interface Vod {
   vod_id: string
   vod_name: string
   vod_pic: string
+  /** 横图（列表接口返回 vod_pic_slide / vod_pic_thumb 等时才有），首页大图轮播优先使用 */
+  vod_pic_wide?: string
   vod_remarks: string
   vod_year: string
   vod_area: string
@@ -968,4 +970,10 @@ export interface HomeSection {
   items: Vod[]
   /** 有值表示这一条没拉起来，界面上只让这一行自己提示，不影响其它行 */
   error?: string
+}
+
+/** 首页分类轨道：按分类取的一页影片（横向滑动展示） */
+export interface HomeRail {
+  bucket: string
+  items: Vod[]
 }

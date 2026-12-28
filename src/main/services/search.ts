@@ -24,10 +24,15 @@ function fail(site: Site, message: string, ms = 0): SiteSearchResult {
 export function cmsItemToVod(raw: Record<string, unknown>, site: Site): Vod {
   const s = (v: unknown): string => (v === undefined || v === null ? '' : String(v).trim())
   const hits = s(raw.vod_hits ?? raw.vod_hits_str ?? raw.hits)
+  const wide = absolutize(
+    s(raw.vod_pic_slide ?? raw.pic_slide ?? raw.vod_pic_thumb ?? raw.vod_bg),
+    site.api
+  )
   return {
     vod_id: s(raw.vod_id ?? raw.id),
     vod_name: s(raw.vod_name ?? raw.name),
     vod_pic: absolutize(s(raw.vod_pic ?? raw.pic), site.api),
+    ...(wide ? { vod_pic_wide: wide } : {}),
     vod_remarks: s(raw.vod_remarks ?? raw.remarks),
     vod_year: s(raw.vod_year ?? raw.year),
     vod_area: s(raw.vod_area ?? raw.area),

@@ -21,6 +21,7 @@ import type {
   SourcePresetInfo,
   FavoriteItem,
   HistoryItem,
+  HomeRail,
   HomeSection,
   LibrarySnapshot,
   LiveFavorite,
@@ -153,7 +154,9 @@ const api = {
   home: {
     /** 首页内容位。force=true 时忽略 10 分钟缓存重新拉 */
     sections: (force = false): Promise<HomeSection[]> =>
-      ipcRenderer.invoke(IPC.homeSections, force)
+      ipcRenderer.invoke(IPC.homeSections, force),
+    /** 首页分类轨道（大图轮播下方的横向分类行） */
+    rails: (force = false): Promise<HomeRail[]> => ipcRenderer.invoke(IPC.homeRails, force)
   },
 
   live: {

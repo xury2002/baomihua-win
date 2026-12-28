@@ -23,7 +23,7 @@ import {
 } from './services/danmaku'
 import { fetchSubtitle, searchSubtitles } from './services/subtitles'
 import { getEpgDay, getEpgNow } from './services/epg'
-import { browseCategory, clearCategoryCache, listCategories } from './services/category'
+import { browseCategory, clearCategoryCache, listCategories, listHomeRails } from './services/category'
 import { clearHomeCache, listHomeSections } from './services/home'
 import { clearLiveCache, loadLive, setFavoriteProvider, setSubscriptionProvider } from './services/live'
 import {
@@ -626,6 +626,7 @@ function registerIpc(): void {
   )
 
   ipcMain.handle(IPC.homeSections, (_e, force?: boolean) => listHomeSections(force === true))
+  ipcMain.handle(IPC.homeRails, (_e, force?: boolean) => listHomeRails(force === true))
 
   ipcMain.handle(IPC.netdiskList, () => listNetdiskAccounts())
   ipcMain.handle(IPC.netdiskCheck, (_e, provider?: NetdiskProviderId) =>

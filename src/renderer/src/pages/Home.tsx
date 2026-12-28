@@ -5,6 +5,7 @@ import type { AppSettings, Site, SiteFavorite, Vod } from '@shared/types'
 import { Link } from 'react-router-dom'
 import { EmptyState } from '@/components/EmptyState'
 import { VodCard } from '@/components/VodCard'
+import { CategoryRail, ContinueWatching, HomeHero, RailsSkeleton } from '@/components/HomeShowcase'
 import { Icon } from '@/components/icons'
 import { mergeResults, useApp } from '@/store/useApp'
 import { normalizeName } from '@/utils/normalize'
@@ -69,6 +70,11 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
   const homeLoading = useApp((s) => s.homeLoading)
   const homeLoaded = useApp((s) => s.homeLoaded)
   const loadHome = useApp((s) => s.loadHome)
+  const rails = useApp((s) => s.rails)
+  const railsLoading = useApp((s) => s.railsLoading)
+  const railsLoaded = useApp((s) => s.railsLoaded)
+  const loadRails = useApp((s) => s.loadRails)
+  const history = useApp((s) => s.history)
   const categories = useApp((s) => s.categories)
   const categoriesLoading = useApp((s) => s.categoriesLoading)
   const loadCategories = useApp((s) => s.loadCategories)
@@ -192,6 +198,28 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
     if (!selectedSite) return
     if (!categories.length && !categoriesLoading) void loadCategories()
   }, [selectedSite, categories.length, categoriesLoading, loadCategories])
+
+  // 首页分类轨道（大图轮播下方的横向分类行）
+  useEffect(() => {
+    if (!selectedSite) return
+    if (!railsLoaded && !railsLoading) void loadRails()
+  }, [selectedSite, railsLoaded, railsLoading, loadRails])
+
+  const heroItems = useMemo(() => {
+    const seen = new Set<string>()
+    const out: Vod[] = []
+    for (const section of home) {
+      for (const vod of section.items) {
+        if (!vod.vod_pic && !vod.vod_pic_wide) continue
+        const key = normalizeName(vod.vod_name) || vod.vod_id
+        if (!key || seen.has(key)) continue
+        seen.add(key)
+        out.push(vod)
+        if (out.length >= 6) return out
+      }
+    }
+    return out
+  }, [home])
 
   // 在 DOM 卸载前同步记录滚动位置，并在返回首页绘制前同步恢复，避免卸载后容器高度坍塌把 scrollTop 归零覆盖
   useLayoutEffect(() => {
@@ -325,7 +353,7 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
     document.querySelector('.app-content')?.scrollTo({ top: 0 })
     try {
       await updateSettings({ homeSites: key ? [key] : [] })
-      await Promise.all([loadHome(true), loadCategories()])
+      await Promise.all([loadHome(true), loadCategories(), loadRails(true)])
     } finally {
       setSwitching(false)
     }
@@ -916,10 +944,10 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
             <button
               type="button"
               className="btn btn-sm"
-              disabled={homeLoading || switching}
-              onClick={() => void Promise.all([loadHome(true), loadCategories()])}
+              disabled={homeLoading || switching || railsLoading}
+              onClick={() => void Promise.all([loadHome(true), loadCategories(), loadRails(true)])}
             >
-              {homeLoading ? <span className="spin" /> : <Icon name="refresh" size={13} />} 刷新
+              {homeLoading || railsLoading ? <span className="spin" /> : <Icon name="refresh" size={13} />} 刷新
             </button>
           ) : null}
 
@@ -1169,33 +1197,42 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
             />
           ) : (
             <>
-              {home.length
-                ? home.map((section) => (
-                    <div className="section" key={section.key}>
-                      <div className="section-head">
-                        <div className="section-title">{section.title}</div>
-                        <div className="section-more">
-                          {section.error ? (
-                            <span className="text-3" title={section.error}>
-                              {section.error}
-                            </span>
-                          ) : (
-                            <span className="text-3">{section.items.length} 条</span>
-                          )}
-                        </div>
-                      </div>
-                      {section.items.length ? (
-                        <div className="poster-grid">
-                          {section.items.map((vod) => (
-                            <VodCard key={`${vod.siteKey}-${vod.vod_id}`} vod={vod} layout={homeDisplayMode} />
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ))
-                : null}
+              {heroItems.length ? <HomeHero items={heroItems} siteName={selectedSite.name} /> : null}
+              <ContinueWatching history={history} />
 
-              {(homeLoading || switching) && !home.length ? (
+              {rails.length ? (
+                rails.map((rail) => (
+                  <CategoryRail key={rail.bucket} rail={rail} onOpen={pickCategory} />
+                ))
+              ) : railsLoading ? (
+                <RailsSkeleton />
+              ) : home.length ? (
+                home.map((section) => (
+                  <div className="section" key={section.key}>
+                    <div className="section-head">
+                      <div className="section-title">{section.title}</div>
+                      <div className="section-more">
+                        {section.error ? (
+                          <span className="text-3" title={section.error}>
+                            {section.error}
+                          </span>
+                        ) : (
+                          <span className="text-3">{section.items.length} 条</span>
+                        )}
+                      </div>
+                    </div>
+                    {section.items.length ? (
+                      <div className="poster-grid">
+                        {section.items.map((vod) => (
+                          <VodCard key={`${vod.siteKey}-${vod.vod_id}`} vod={vod} layout={homeDisplayMode} />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ))
+              ) : null}
+
+              {(homeLoading || switching) && !heroItems.length && !rails.length ? (
                 <div className="section">
                   <div className="section-head">
                     <div className="section-title">正在读取「{selectedSite.name}」的最近更新…</div>

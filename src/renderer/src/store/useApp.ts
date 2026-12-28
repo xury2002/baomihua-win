@@ -10,6 +10,7 @@ import type {
   FavoriteItem,
   HistoryGroup,
   HistoryItem,
+  HomeRail,
   HomeSection,
   ThemeMode,
   LiveResult,
@@ -142,14 +143,23 @@ function writeSearchHistory(list: string[]): void {
   }
 }
 
-const staleCatalog = () => ({
-  categories: [],
-  categoriesLoading: false,
-  browse: emptyBrowse()
-})
+const staleCatalog = () => {
+  // 站点目录变了，还在飞的分类轨道请求作废
+  railsRunId++
+  return {
+    categories: [],
+    categoriesLoading: false,
+    browse: emptyBrowse(),
+    rails: [],
+    railsLoading: false,
+    railsLoaded: false
+  }
+}
 
 /** 同 searchRunId：连点两个分类时，先发起的那一批要闭嘴 */
 let browseRunId = 0
+/** 首页分类轨道请求代次：换源 / 刷新后旧请求的结果要丢弃 */
+let railsRunId = 0
 
 /**
  * 后台预取的下一页。
@@ -405,6 +415,10 @@ interface AppState {
   homeLoading: boolean
   /** 这一轮启动有没有拉过首页内容位（Home.tsx 用它决定要不要自动触发） */
   homeLoaded: boolean
+  /** 首页分类轨道（大图轮播下方的横向分类行） */
+  rails: HomeRail[]
+  railsLoading: boolean
+  railsLoaded: boolean
 
   /** 网盘账号状态（脱敏） */
   netdiskAccounts: NetdiskAccountStatus[]
@@ -442,6 +456,8 @@ interface AppState {
   clearHistory: () => Promise<void>
   /** 拉首页内容位；force=true 时连主进程的 10 分钟缓存一起绕过 */
   loadHome: (force?: boolean) => Promise<void>
+  /** 拉首页分类轨道；force=true 时连主进程的 10 分钟缓存一起绕过 */
+  loadRails: (force?: boolean) => Promise<void>
   notify: (text: string, kind?: Toast['kind'], duration?: number) => number
   dismiss: (id: number) => void
 }
@@ -479,6 +495,9 @@ export const useApp = create<AppState>((set, get) => ({
   home: [],
   homeLoading: false,
   homeLoaded: false,
+  rails: [],
+  railsLoading: false,
+  railsLoaded: false,
 
   netdiskAccounts: [],
 
@@ -898,6 +917,22 @@ export const useApp = create<AppState>((set, get) => ({
     } catch (err) {
       set({ homeLoading: false, homeLoaded: true })
       get().notify(`首页内容位拉取失败：${(err as Error).message}`, 'danger')
+    }
+  },
+
+  async loadRails(force = false) {
+    if (!force && (get().railsLoading || get().railsLoaded)) return
+    const runId = ++railsRunId
+    // 换源 / 刷新时先清空旧轨道，避免短暂显示上一个源的分类
+    set(force ? { rails: [], railsLoading: true, railsLoaded: false } : { railsLoading: true })
+    try {
+      const rails = await window.api.home.rails(force)
+      if (runId !== railsRunId) return
+      set({ rails, railsLoading: false, railsLoaded: true })
+    } catch {
+      if (runId !== railsRunId) return
+      // 分类轨道拉不到就回退到原来的推荐海报墙，不打扰用户
+      set({ railsLoading: false, railsLoaded: true })
     }
   },
 
