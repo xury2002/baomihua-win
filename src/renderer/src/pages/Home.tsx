@@ -93,6 +93,7 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
 
   const [heroTmdb, setHeroTmdb] = useState<TmdbEnrichMap>({})
   const [doubanHeroSlides, setDoubanHeroSlides] = useState<HeroSlide[]>([])
+  const [catHeroSlides, setCatHeroSlides] = useState<HeroSlide[]>([])
   // 主进程在 Key 留空时会使用内置公共 Key，这里只看开关是否关闭
   const tmdbReady = Boolean(settings) && settings?.tmdb?.enabled !== false
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -351,7 +352,7 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
     })
   }, [heroItems, heroTmdb, selectedSite])
 
-  const heroSlides = doubanHeroSlides.length ? doubanHeroSlides : fallbackSlides
+  const recommendSlides = doubanHeroSlides.length ? doubanHeroSlides : fallbackSlides
 
   // 在 DOM 卸载前同步记录滚动位置，并在返回首页绘制前同步恢复，避免卸载后容器高度坍塌把 scrollTop 归零覆盖
   useLayoutEffect(() => {
@@ -418,6 +419,86 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
         : { merged: [] },
     [isCategory, browse.results, previousOrder]
   )
+
+  // 分类板块头图：取该分类列表前 8 条（推荐页用豆瓣热播 8 条，其它板块用列表前 8）
+  const catHeroItems = useMemo<Vod[]>(() => {
+    if (!isCategory) return []
+    const out: Vod[] = []
+    const seen = new Set<string>()
+    for (const vod of merged) {
+      if (!vod.vod_name) continue
+      const key = `${vod.siteKey}::${vod.vod_id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(vod)
+      if (out.length >= 8) break
+    }
+    return out
+  }, [isCategory, merged])
+
+  useEffect(() => {
+    if (!isCategory || !catHeroItems.length) {
+      setCatHeroSlides([])
+      return
+    }
+    let alive = true
+    const bucketName = browse.bucket
+    const siteLabel = selectedSite?.name ?? ''
+    const buildMeta = (vod: Vod, tmdbScore?: string): string[] => {
+      const rawScore = Number(vod.vod_score) > 0 ? vod.vod_score : tmdbScore || ''
+      return [
+        vod.vod_year,
+        vod.vod_area,
+        vod.type_name,
+        vod.vod_remarks,
+        rawScore && Number(rawScore) > 0 ? `评分 ${Number(rawScore).toFixed(1)}` : ''
+      ].filter((x): x is string => Boolean(x))
+    }
+    const base: HeroSlide[] = catHeroItems.map((vod) => ({
+      key: `cat-${vod.siteKey}-${vod.vod_id}`,
+      title: vod.vod_name,
+      poster: vod.vod_pic || '',
+      backdrop: vod.vod_pic_wide || '',
+      overview: vod.vod_content || '',
+      meta: buildMeta(vod),
+      sourceLabel: [siteLabel, bucketName].filter(Boolean).join(' · '),
+      searchQuery: vod.vod_name,
+      detailTo: `/detail/${encodeURIComponent(vod.siteKey)}/${encodeURIComponent(vod.vod_id)}`
+    }))
+    setCatHeroSlides(base)
+    if (!tmdbReady) return
+    void window.api.tmdb
+      .enrich(
+        catHeroItems.map((vod) => ({
+          key: `cat-${vod.siteKey}-${vod.vod_id}`,
+          name: vod.vod_name,
+          year: vod.vod_year,
+          typeName: vod.type_name
+        }))
+      )
+      .catch(() => ({}) as TmdbEnrichMap)
+      .then((tmdb) => {
+        if (!alive || !tmdb) return
+        setCatHeroSlides(
+          base.map((slide, i) => {
+            const vod = catHeroItems[i]
+            const tm = tmdb[slide.key]
+            return {
+              ...slide,
+              backdrop: tm?.backdrop || slide.backdrop || '',
+              poster: tm?.poster || slide.poster || '',
+              overview: tm?.overview || slide.overview || '',
+              meta: buildMeta(vod, tm?.score)
+            }
+          })
+        )
+      })
+    return () => {
+      alive = false
+    }
+  }, [isCategory, catHeroItems, browse.bucket, selectedSite?.name, tmdbReady])
+
+  const heroSlides = isCategory ? (catHeroSlides.length ? catHeroSlides : recommendSlides) : recommendSlides
 
   useEffect(() => {
     if (!isCategory) return
@@ -1029,7 +1110,9 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
 
   return (
     <div className="page ysc-home" data-poster-size={homePosterSize} data-display-mode={homeDisplayMode}>
-      {selectedSite && heroSlides.length ? <HomeHero items={heroSlides} /> : null}
+      {selectedSite && heroSlides.length ? (
+        <HomeHero key={isCategory ? `cat-${browse.bucket}` : 'recommend'} items={heroSlides} />
+      ) : null}
       <div className="home-top-bar">
         <div className="chips home-cat-tabs">
           {selectedSite ? (
