@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { HistoryGroup, HomeRail, Vod } from '@shared/types'
+import type { HistoryGroup, HomeRail, TmdbEnrichInfo, TmdbEnrichMap, Vod } from '@shared/types'
 import { Icon } from '@/components/icons'
 import { Poster } from '@/components/Poster'
 import { VodCard } from '@/components/VodCard'
@@ -12,16 +12,27 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function heroMeta(vod: Vod): string[] {
-  const score = vod.vod_score && Number(vod.vod_score) > 0 ? `评分 ${Number(vod.vod_score).toFixed(1)}` : ''
-  return [vod.vod_year, vod.vod_area, vod.type_name, vod.vod_remarks, score].filter(Boolean)
+function heroMeta(vod: Vod, tmdb?: TmdbEnrichInfo): string[] {
+  const rawScore = Number(vod.vod_score) > 0 ? vod.vod_score : tmdb?.score || ''
+  const score = rawScore && Number(rawScore) > 0 ? `评分 ${Number(rawScore).toFixed(1)}` : ''
+  return [vod.vod_year || tmdb?.year, vod.vod_area, vod.type_name, vod.vod_remarks, score].filter(
+    (x): x is string => Boolean(x)
+  )
 }
 
 /**
  * 首页顶部「今日焦点」大图轮播。
  * 优先使用接口返回的横图（vod_pic_wide），只有竖版海报时用海报做模糊铺底、右侧放清晰海报。
  */
-export function HomeHero({ items, siteName }: { items: Vod[]; siteName?: string }): JSX.Element | null {
+export function HomeHero({
+  items,
+  siteName,
+  enrich
+}: {
+  items: Vod[]
+  siteName?: string
+  enrich?: TmdbEnrichMap
+}): JSX.Element | null {
   const navigate = useNavigate()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -53,10 +64,15 @@ export function HomeHero({ items, siteName }: { items: Vod[]; siteName?: string 
     >
       {items.map((vod, i) => {
         const active = i === index
-        const wide = vod.vod_pic_wide && !failed[vod.vod_pic_wide] ? vod.vod_pic_wide : ''
-        const poster = vod.vod_pic && !failed[vod.vod_pic] ? vod.vod_pic : ''
+        const tm = enrich?.[`${vod.siteKey}::${vod.vod_id}`]
+        const pick = (urls: Array<string | undefined>): string =>
+          urls.find((u): u is string => Boolean(u) && !failed[u as string]) || ''
+        // 横图优先级：TMDB 高清剧照 → 影视源横图；都没有才用竖版海报做模糊兜底
+        const wide = pick([tm?.backdrop, vod.vod_pic_wide])
+        const poster = pick([tm?.poster, vod.vod_pic])
         const bg = wide || poster
-        const meta = heroMeta(vod)
+        const meta = heroMeta(vod, tm)
+        const overview = tm?.overview || vod.vod_content || ''
         const detailTo = `/detail/${encodeURIComponent(vod.siteKey)}/${encodeURIComponent(vod.vod_id)}`
         return (
           <article
@@ -94,6 +110,7 @@ export function HomeHero({ items, siteName }: { items: Vod[]; siteName?: string 
                   ))}
                 </div>
               ) : null}
+              {overview ? <p className="home-hero-desc">{overview}</p> : null}
               <div className="home-hero-actions">
                 <Link className="home-hero-btn home-hero-btn-primary" to={detailTo} tabIndex={active ? 0 : -1}>
                   <Icon name="play" size={15} /> 立即观看

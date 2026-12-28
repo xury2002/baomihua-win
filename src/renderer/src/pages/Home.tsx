@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { AppSettings, Site, SiteFavorite, Vod } from '@shared/types'
+import type { AppSettings, Site, SiteFavorite, TmdbEnrichMap, Vod } from '@shared/types'
 import { Link } from 'react-router-dom'
 import { EmptyState } from '@/components/EmptyState'
 import { VodCard } from '@/components/VodCard'
@@ -91,6 +91,8 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
   const homePosterSize = settings?.homePosterSize ?? 'medium'
   const homeDisplayMode = settings?.homeDisplayMode ?? 'poster'
 
+  const [heroTmdb, setHeroTmdb] = useState<TmdbEnrichMap>({})
+  const tmdbReady = Boolean(settings?.tmdb?.enabled && settings?.tmdb?.apiKey?.trim())
   const [pickerOpen, setPickerOpen] = useState(false)
   const [layoutControlsOpen, setLayoutControlsOpen] = useState(false)
   const [siteFavs, setSiteFavs] = useState<SiteFavorite[]>([])
@@ -220,6 +222,31 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
     }
     return out
   }, [home])
+
+  // 设置里开启并填写 TMDB API Key 后，给轮播条目补高清横图与简介（失败则继续用影视源数据）
+  useEffect(() => {
+    if (!heroItems.length || !tmdbReady) {
+      setHeroTmdb({})
+      return
+    }
+    let alive = true
+    void window.api.tmdb
+      .enrich(
+        heroItems.map((v) => ({
+          key: `${v.siteKey}::${v.vod_id}`,
+          name: v.vod_name,
+          year: v.vod_year,
+          typeName: v.type_name
+        }))
+      )
+      .then((map) => {
+        if (alive && map) setHeroTmdb(map)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [heroItems, tmdbReady])
 
   // 在 DOM 卸载前同步记录滚动位置，并在返回首页绘制前同步恢复，避免卸载后容器高度坍塌把 scrollTop 归零覆盖
   useLayoutEffect(() => {
@@ -1197,7 +1224,7 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
             />
           ) : (
             <>
-              {heroItems.length ? <HomeHero items={heroItems} siteName={selectedSite.name} /> : null}
+              {heroItems.length ? <HomeHero items={heroItems} siteName={selectedSite.name} enrich={heroTmdb} /> : null}
               <ContinueWatching history={history} />
 
               {rails.length ? (

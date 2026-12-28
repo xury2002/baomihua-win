@@ -106,6 +106,11 @@ export const IPC = {
   /** 首页分类轨道（大图轮播下方的横向分类行） */
   homeRails: 'home:rails',
 
+  /** 影片资料增强（TMDB）：批量查高清横图与简介 */
+  tmdbEnrich: 'tmdb:enrich',
+  /** 测试 TMDB API Key 是否可用 */
+  tmdbTest: 'tmdb:test',
+
   netdiskList: 'netdisk:list',
   netdiskCheck: 'netdisk:check',
   netdiskQrStart: 'netdisk:qr-start',

@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     antiOverlap: true,
     modes: [0, 1, 2]
   },
+  tmdb: { enabled: true, apiKey: '' },
   filterAds: true,
   showPlaybackStats: false,
   compatGuard: 'auto',
@@ -121,6 +122,10 @@ export async function getSettings(): Promise<AppSettings> {
       ...DEFAULT_SETTINGS.danmaku,
       ...(stored.danmaku ?? {}),
       modes: Array.isArray(stored.danmaku?.modes) ? stored.danmaku.modes : DEFAULT_SETTINGS.danmaku.modes
+    },
+    tmdb: {
+      enabled: stored.tmdb?.enabled !== false,
+      apiKey: typeof stored.tmdb?.apiKey === 'string' ? stored.tmdb.apiKey.trim() : ''
     }
   }
 }

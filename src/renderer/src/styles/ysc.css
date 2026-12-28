@@ -1791,7 +1791,7 @@
 .home-hero {
   position: relative;
   width: 100%;
-  height: clamp(320px, 34vw, 480px);
+  height: clamp(350px, 36vw, 500px);
   margin: 2px 0 26px;
   border-radius: var(--radius-xl);
   overflow: hidden;
@@ -1919,6 +1919,18 @@
   content: '·';
   margin: 0 8px;
   opacity: 0.55;
+}
+
+.home-hero-desc {
+  margin: 0;
+  max-width: 100%;
+  font-size: 13.5px;
+  line-height: 1.68;
+  color: rgba(255, 255, 255, 0.8);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .home-hero-actions {
@@ -2287,5 +2299,180 @@
 
   .home-rail-track {
     scroll-behavior: auto;
+  }
+}
+
+/* ---------- 详情页：高清大图头图 ---------- */
+.detail-cine {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  min-height: clamp(360px, 36vw, 520px);
+  margin-top: 4px;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: #0b0d10;
+  box-shadow: var(--shadow-2);
+  isolation: isolate;
+}
+
+.detail-cine-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.detail-cine-bg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+}
+
+/* 只有竖版海报时：海报模糊铺底，左侧保留清晰海报卡 */
+.detail-cine:not(.has-wide) .detail-cine-bg {
+  filter: blur(38px) saturate(1.3) brightness(0.55);
+  transform: scale(1.22);
+}
+
+.detail-cine-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(0deg, rgba(6, 7, 10, 0.94) 0%, rgba(6, 7, 10, 0.6) 42%, rgba(6, 7, 10, 0.08) 72%, rgba(6, 7, 10, 0.28) 100%),
+    linear-gradient(90deg, rgba(6, 7, 10, 0.55) 0%, transparent 60%);
+}
+
+.detail-cine-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(18px, 2.4vw, 30px);
+  width: 100%;
+  padding: clamp(22px, 3vw, 38px);
+}
+
+.detail-cine .poster-cine {
+  width: 168px;
+  flex: 0 0 168px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 0;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.detail-cine .poster-cine .poster {
+  aspect-ratio: 2 / 3;
+  border: 0;
+  border-radius: 14px;
+}
+
+.detail-cine-info {
+  gap: 10px;
+  min-width: 0;
+  color: #fff;
+}
+
+.detail-cine .detail-title {
+  color: #fff;
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.detail-cine .detail-meta {
+  gap: 8px;
+}
+
+.detail-cine .detail-meta .tag {
+  color: rgba(255, 255, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(16, 18, 24, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.detail-cine .detail-score {
+  color: #ffcf5a;
+  font-size: 22px;
+}
+
+.detail-cine .detail-crew {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.detail-cine .detail-crew .text-3 {
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.detail-cine .detail-desc {
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 14px;
+  line-height: 1.75;
+  max-height: 5.25em;
+}
+
+.detail-cine .detail-desc.is-clamped::after {
+  height: 2em;
+  background: linear-gradient(transparent, rgba(8, 10, 14, 0.92));
+}
+
+.detail-cine .detail-desc.open {
+  max-height: none;
+}
+
+.detail-cine .detail-desc-toggle {
+  color: #ffb27a;
+  font-size: 13px;
+}
+
+.detail-cine .detail-desc-toggle:hover {
+  color: #ffd0a8;
+}
+
+.detail-cine .detail-actions {
+  margin-top: 4px;
+}
+
+.detail-cine .detail-actions .btn:not(.btn-primary) {
+  background: rgba(18, 20, 26, 0.55);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #fff;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.detail-cine .detail-actions .btn:not(.btn-primary):hover {
+  background: rgba(38, 40, 50, 0.82);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.detail-cine .detail-actions .text-3 {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.detail-cine .banner {
+  color: #fff;
+}
+
+@media (max-width: 900px) {
+  .detail-cine .poster-cine {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail-cine-bg {
+    transition: none;
   }
 }

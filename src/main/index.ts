@@ -22,6 +22,7 @@ import {
   testDanmakuSource
 } from './services/danmaku'
 import { fetchSubtitle, searchSubtitles } from './services/subtitles'
+import { enrichTmdb, testTmdb } from './services/tmdb'
 import { getEpgDay, getEpgNow } from './services/epg'
 import { browseCategory, clearCategoryCache, listCategories, listHomeRails } from './services/category'
 import { clearHomeCache, listHomeSections } from './services/home'
@@ -706,6 +707,10 @@ function registerIpc(): void {
     return loadDanmakuFromFile(res.filePaths[0])
   })
   ipcMain.handle(IPC.danmakuTest, (_e, apiBase?: string) => testDanmakuSource(apiBase))
+
+  // 影片资料增强（TMDB）：未开启或未填 Key 时主进程直接返回空
+  ipcMain.handle(IPC.tmdbEnrich, (_e, items) => enrichTmdb(Array.isArray(items) ? items : []))
+  ipcMain.handle(IPC.tmdbTest, (_e, apiKey?: string) => testTmdb(String(apiKey ?? '')))
 }
 
 void app.whenReady().then(async () => {

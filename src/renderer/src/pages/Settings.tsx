@@ -110,6 +110,13 @@ export function Settings(): JSX.Element {
   const [detecting, setDetecting] = useState(false)
   const [dmTesting, setDmTesting] = useState(false)
   const [dmTestMsg, setDmTestMsg] = useState('')
+  const [tmdbKeyDraft, setTmdbKeyDraft] = useState(() => settings?.tmdb?.apiKey ?? '')
+  const [tmdbTesting, setTmdbTesting] = useState(false)
+  const [tmdbTestMsg, setTmdbTestMsg] = useState('')
+
+  useEffect(() => {
+    setTmdbKeyDraft(settings?.tmdb?.apiKey ?? '')
+  }, [settings?.tmdb?.apiKey])
   const [update, setUpdate] = useState<UpdateState | null>(null)
   const [updateRepoDraft, setUpdateRepoDraft] = useState(
     () => settings?.updateRepo ?? DEFAULT_UPDATE_REPO
@@ -181,6 +188,27 @@ export function Settings(): JSX.Element {
       setPlayers(await window.api.player.detect())
     } finally {
       setDetecting(false)
+    }
+  }
+
+  async function saveTmdbKey(): Promise<void> {
+    if (!settings) return
+    const key = tmdbKeyDraft.trim()
+    await updateSettings({ tmdb: { enabled: settings.tmdb?.enabled !== false, apiKey: key } })
+    setTmdbTestMsg('')
+    notify(key ? 'TMDB API Key 已保存' : '已清空 TMDB API Key', 'success')
+  }
+
+  async function testTmdbKey(): Promise<void> {
+    setTmdbTesting(true)
+    setTmdbTestMsg('')
+    try {
+      const res = await window.api.tmdb.test(tmdbKeyDraft.trim())
+      setTmdbTestMsg(`${res.ok ? '✓' : '✗'} ${res.message}`)
+    } catch (err) {
+      setTmdbTestMsg(`✗ 测试失败：${(err as Error).message}`)
+    } finally {
+      setTmdbTesting(false)
     }
   }
 
@@ -794,6 +822,82 @@ export function Settings(): JSX.Element {
                     value={draft.userAgent}
                     onChange={(e) => setDraft({ ...draft, userAgent: e.target.value })}
                   />
+                </div>
+              </div>
+            </section>
+
+            <section className="setting-group">
+              <div className="section-head">
+                <div className="section-title">影片资料（TMDB）</div>
+                <div className="section-more">高清剧照与剧情简介</div>
+              </div>
+              <div className="panel">
+                <div className="setting-row">
+                  <div className="setting-row-info">
+                    <div className="setting-row-title">启用 TMDB 高清剧照与简介</div>
+                    <div className="setting-row-desc">
+                      开启并填入 API Key 后，首页「今日焦点」与影片详情页优先使用 TMDB 的高清横图、评分与剧情简介；未匹配到、未开启或网络不可达时继续使用影视源自带图片与简介。
+                    </div>
+                  </div>
+                  <div className="setting-row-ctrl">
+                    <Switch
+                      checked={settings.tmdb?.enabled !== false}
+                      onChange={(next) =>
+                        void updateSettings({
+                          tmdb: {
+                            enabled: next,
+                            apiKey: settings.tmdb?.apiKey ?? ''
+                          }
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="setting-row setting-row-block">
+                  <div className="setting-row-info">
+                    <div className="setting-row-title">TMDB API Key</div>
+                    <div className="setting-row-desc">
+                      已内置公共 Key，留空即可直接使用；如需换用自己申请的 Key，在 themoviedb.org「账户设置 → API」申请开发者密钥（v3 auth，32 位十六进制；也支持 v4 Read Access Token）后填入覆盖。密钥只保存在本机设置里。
+                    </div>
+                  </div>
+                  <div className="hstack" style={{ gap: 8, width: '100%' }}>
+                    <input
+                      className="input mono grow"
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="留空使用内置 Key；可粘贴自己的 TMDB API Key（v3 32 位 或 v4 Token）覆盖"
+                      value={tmdbKeyDraft}
+                      onChange={(e) => setTmdbKeyDraft(e.target.value)}
+                    />
+                    <button type="button" className="btn btn-sm" onClick={() => void saveTmdbKey()}>
+                      保存密钥
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={tmdbTesting}
+                      onClick={() => void testTmdbKey()}
+                    >
+                      {tmdbTesting ? <span className="spin" /> : null} 测试连接
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        void window.api
+                          .openExternal('https://www.themoviedb.org/settings/api')
+                          .catch(() => notify('无法打开浏览器', 'danger'))
+                      }
+                    >
+                      <Icon name="external" size={13} /> 申请 Key
+                    </button>
+                  </div>
+                  <div className="field-hint">
+                    {settings.tmdb?.apiKey?.trim() ? '当前使用自定义 Key' : '当前使用内置 Key（可直接使用；填写自己的 Key 可覆盖）'}
+                  </div>
+                  {tmdbTestMsg ? <div className="field-hint">{tmdbTestMsg}</div> : null}
                 </div>
               </div>
             </section>

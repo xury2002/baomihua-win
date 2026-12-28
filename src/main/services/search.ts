@@ -28,11 +28,18 @@ export function cmsItemToVod(raw: Record<string, unknown>, site: Site): Vod {
     s(raw.vod_pic_slide ?? raw.pic_slide ?? raw.vod_pic_thumb ?? raw.vod_bg),
     site.api
   )
+  const blurb = s(raw.vod_blurb ?? raw.vod_content ?? raw.des)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 260)
   return {
     vod_id: s(raw.vod_id ?? raw.id),
     vod_name: s(raw.vod_name ?? raw.name),
     vod_pic: absolutize(s(raw.vod_pic ?? raw.pic), site.api),
     ...(wide ? { vod_pic_wide: wide } : {}),
+    ...(blurb ? { vod_content: blurb } : {}),
     vod_remarks: s(raw.vod_remarks ?? raw.remarks),
     vod_year: s(raw.vod_year ?? raw.year),
     vod_area: s(raw.vod_area ?? raw.area),

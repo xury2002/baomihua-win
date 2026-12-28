@@ -294,6 +294,8 @@ export interface Vod {
   vod_pic: string
   /** 横图（列表接口返回 vod_pic_slide / vod_pic_thumb 等时才有），首页大图轮播优先使用 */
   vod_pic_wide?: string
+  /** 简介：列表接口带 vod_blurb / vod_content 时才有，详情页会再取完整版 */
+  vod_content?: string
   vod_remarks: string
   vod_year: string
   vod_area: string
@@ -772,6 +774,8 @@ export interface AppSettings {
   netdisk: NetdiskSettings
   /** 弹幕展示与数据源设置 */
   danmaku: DanmakuSettings
+  /** 影片资料（TMDB）高清剧照与简介 */
+  tmdb: TmdbSettings
   /** 是否开启内置 HLS (.m3u8) 插播切片广告过滤 */
   filterAds?: boolean
   /** 播放时在画面上显示分辨率与码率 */
@@ -789,6 +793,37 @@ export interface AppSettings {
   /** 升级通道：GitHub 仓库 owner/repo，留空使用默认仓库 */
   updateRepo?: string
 }
+
+/** 影片资料增强（TMDB）：高清横图、海报、评分与剧情简介 */
+export interface TmdbSettings {
+  enabled: boolean
+  /** TMDB v3 API Key（32 位）或 v4 Read Access Token；只保存在本机配置里 */
+  apiKey: string
+}
+
+export interface TmdbEnrichInput {
+  key: string
+  name: string
+  year?: string
+  typeName?: string
+}
+
+export interface TmdbEnrichInfo {
+  tmdbId?: number
+  mediaType?: 'movie' | 'tv'
+  title?: string
+  year?: string
+  overview?: string
+  score?: string
+  /** 横图（w1280，用于首页大图轮播） */
+  backdrop?: string
+  /** 高清原图横图（用于详情页头图） */
+  backdropHd?: string
+  /** 海报（w500） */
+  poster?: string
+}
+
+export type TmdbEnrichMap = Record<string, TmdbEnrichInfo>
 
 export interface DanmakuSettings {
   /** 是否默认开启弹幕展示 */

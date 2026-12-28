@@ -23,6 +23,8 @@ import type {
   HistoryItem,
   HomeRail,
   HomeSection,
+  TmdbEnrichInput,
+  TmdbEnrichMap,
   LibrarySnapshot,
   LiveFavorite,
   LiveResult,
@@ -157,6 +159,15 @@ const api = {
       ipcRenderer.invoke(IPC.homeSections, force),
     /** 首页分类轨道（大图轮播下方的横向分类行） */
     rails: (force = false): Promise<HomeRail[]> => ipcRenderer.invoke(IPC.homeRails, force)
+  },
+
+  tmdb: {
+    /** 批量查 TMDB 高清横图、海报、评分与简介（设置里开启并填 Key 才生效） */
+    enrich: (items: TmdbEnrichInput[]): Promise<TmdbEnrichMap> =>
+      ipcRenderer.invoke(IPC.tmdbEnrich, items),
+    /** 测试 API Key 是否可用 */
+    test: (apiKey: string): Promise<{ ok: boolean; message: string }> =>
+      ipcRenderer.invoke(IPC.tmdbTest, apiKey)
   },
 
   live: {

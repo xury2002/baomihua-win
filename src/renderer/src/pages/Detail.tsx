@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import type { TmdbEnrichInfo } from '@shared/types'
 import { EmptyState } from '@/components/EmptyState'
 import { Poster } from '@/components/Poster'
 import { Icon } from '@/components/icons'
@@ -44,6 +45,7 @@ export function Detail(): JSX.Element {
   const favorites = useApp((s) => s.favorites)
   const history = useApp((s) => s.history)
   const toggleFavorite = useApp((s) => s.toggleFavorite)
+  const settings = useApp((s) => s.settings)
 
   /**
    * 从搜索页点进来时数据在 search.results，从分类浏览点进来时在 browse.results。
@@ -67,6 +69,8 @@ export function Detail(): JSX.Element {
   const [error, setError] = useState('')
   const [lineIndex, setLineIndex] = useState(() => (savedDetailUi.key === key ? savedDetailUi.lineIndex : 0))
   const [descOpen, setDescOpen] = useState(false)
+  const [tmdb, setTmdb] = useState<TmdbEnrichInfo | null>(null)
+  const tmdbReady = Boolean(settings?.tmdb?.enabled && settings?.tmdb?.apiKey?.trim())
   const [descOverflow, setDescOverflow] = useState(false)
   const [reversed, setReversed] = useState(() => (savedDetailUi.key === key ? savedDetailUi.reversed : false))
   const descRef = useRef<HTMLDivElement | null>(null)
@@ -144,6 +148,30 @@ export function Detail(): JSX.Element {
     }
   }, [siteKey, vodId, loadDetail])
 
+  // 设置里开启并填写 TMDB API Key 后，用 TMDB 的高清横图、评分与简介补充详情页
+  useEffect(() => {
+    setTmdb(null)
+    if (!detail || !tmdbReady) return
+    let alive = true
+    const enrichKey = `${siteKey}::${vodId}`
+    void window.api.tmdb
+      .enrich([
+        {
+          key: enrichKey,
+          name: detail.vod_name,
+          year: detail.vod_year,
+          typeName: detail.type_name
+        }
+      ])
+      .then((map) => {
+        if (alive && map) setTmdb(map[enrichKey] ?? null)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [detail?.vod_name, detail?.vod_year, detail?.type_name, siteKey, vodId, tmdbReady])
+
   const line = detail?.lines[lineIndex]
   const rawEpisodes = line?.episodes ?? []
   const episodeGroups = useMemo(
@@ -197,10 +225,13 @@ export function Detail(): JSX.Element {
     savedDetailUi.reversed = reversed
   }, [key, lineIndex, reversed])
 
+  // 简介：优先 TMDB 中文简介，其次影视源自带简介
+  const synopsis = tmdb?.overview || detail?.vod_content || ''
+
   // 仅在收起状态下真实超出 3 行时才显示渐隐遮罩与「展开」按钮
   useLayoutEffect(() => {
     const el = descRef.current
-    if (!el || !detail?.vod_content) {
+    if (!el || !synopsis) {
       setDescOverflow(false)
       return
     }
@@ -212,7 +243,7 @@ export function Detail(): JSX.Element {
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [detail?.vod_content, descOpen])
+  }, [synopsis, descOpen])
 
   // 选集容器定位：有高亮「继续播放」集数时自动滚动居中；无历史时恢复上次选集滚动位置
   useLayoutEffect(() => {
@@ -324,18 +355,23 @@ export function Detail(): JSX.Element {
   if (!detail) return <div className="page" />
 
   const meta = [
-    detail.vod_year,
+    detail.vod_year || tmdb?.year,
     detail.vod_area,
     detail.type_name,
     detail.vod_remarks
   ].filter(Boolean)
 
+  const widePic = tmdb?.backdropHd || tmdb?.backdrop || detail.vod_pic_wide || ''
+  const ambientPic = widePic || tmdb?.poster || detail.vod_pic
+  const posterPic = tmdb?.poster || detail.vod_pic
+  const scoreRaw = Number(detail.vod_score) > 0 ? detail.vod_score : tmdb?.score || ''
+
   return (
     <div className="page ysc-detail">
-      {detail.vod_pic ? (
+      {ambientPic ? (
         <div
           className="ysc-detail-backdrop"
-          style={{ backgroundImage: `url("${detail.vod_pic}")` }}
+          style={{ backgroundImage: `url("${ambientPic}")` }}
           aria-hidden="true"
         />
       ) : null}
@@ -349,118 +385,126 @@ export function Detail(): JSX.Element {
         </span>
       </div>
 
-      <div className="detail-hero">
-        <Poster src={detail.vod_pic} name={detail.vod_name} className="poster-detail" />
-        <div className="detail-info">
-          <h1 className="detail-title">{detail.vod_name}</h1>
-          <div className="detail-meta">
-            {detail.vod_score && Number(detail.vod_score) > 0 ? (
-              <span className="detail-score">{Number(detail.vod_score).toFixed(1)}</span>
-            ) : null}
-            {meta.map((m) => (
-              <span key={m} className="tag tag-outline">
-                {m}
-              </span>
-            ))}
-          </div>
-
-          {detail.vod_director || detail.vod_actor ? (
-            <div className="detail-crew">
-              {detail.vod_director ? (
-                <div>
-                  <span className="text-3">导演</span> {detail.vod_director}
-                </div>
-              ) : null}
-              {detail.vod_actor ? (
-                <div>
-                  <span className="text-3">主演</span> {detail.vod_actor}
-                </div>
-              ) : null}
-            </div>
+      <div className={`detail-cine${widePic ? ' has-wide' : ''}`}>
+        <div className="detail-cine-media" aria-hidden="true">
+          {ambientPic ? (
+            <img className="detail-cine-bg" src={ambientPic} alt="" draggable={false} />
           ) : null}
+          <div className="detail-cine-shade" />
+        </div>
+        <div className="detail-cine-body">
+          <Poster src={posterPic} name={detail.vod_name} className="poster-detail poster-cine" />
+          <div className="detail-info detail-cine-info">
+            <h1 className="detail-title">{detail.vod_name}</h1>
+            <div className="detail-meta">
+              {scoreRaw && Number(scoreRaw) > 0 ? (
+                <span className="detail-score">{Number(scoreRaw).toFixed(1)}</span>
+              ) : null}
+              {meta.map((m) => (
+                <span key={m} className="tag tag-outline">
+                  {m}
+                </span>
+              ))}
+            </div>
 
-          {detail.vod_content ? (
-            <div className="detail-desc-wrap">
-              <div
-                ref={descRef}
-                className={`detail-desc${descOpen ? ' open' : descOverflow ? ' is-clamped' : ''}`}
-              >
-                {detail.vod_content}
+            {detail.vod_director || detail.vod_actor ? (
+              <div className="detail-crew">
+                {detail.vod_director ? (
+                  <div>
+                    <span className="text-3">导演</span> {detail.vod_director}
+                  </div>
+                ) : null}
+                {detail.vod_actor ? (
+                  <div>
+                    <span className="text-3">主演</span> {detail.vod_actor}
+                  </div>
+                ) : null}
               </div>
-              {descOverflow || descOpen ? (
+            ) : null}
+
+            {synopsis ? (
+              <div className="detail-desc-wrap">
+                <div
+                  ref={descRef}
+                  className={`detail-desc${descOpen ? ' open' : descOverflow ? ' is-clamped' : ''}`}
+                >
+                  {synopsis}
+                </div>
+                {descOverflow || descOpen ? (
+                  <button
+                    type="button"
+                    className="detail-desc-toggle"
+                    onClick={() => setDescOpen((v) => !v)}
+                  >
+                    {descOpen ? '收起' : '展开全部'}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {detail.lines.length ? (
+              <div className="detail-actions">
+                <Link
+                  className="btn btn-primary"
+                  to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${
+                    resumeInfo ? resumeInfo.lineIndex : lineIndex
+                  }/${resumeInfo ? resumeInfo.epIndex : 0}`}
+                >
+                  <Icon name="play" size={15} />{' '}
+                  {resumeInfo
+                    ? `继续播放 · ${resumeInfo.epName}${resumeInfo.position > 5 ? ` ${formatClock(resumeInfo.position)}` : ''}`
+                    : '立即播放'}
+                </Link>
                 <button
                   type="button"
-                  className="detail-desc-toggle"
-                  onClick={() => setDescOpen((v) => !v)}
+                  className={`btn${favorited ? ' btn-ghost' : ''}`}
+                  disabled={favoriteBusy}
+                  onClick={() => {
+                    setFavoriteBusy(true)
+                    void toggleFavorite(toFavoriteInput(detail)).finally(() => setFavoriteBusy(false))
+                  }}
                 >
-                  {descOpen ? '收起' : '展开全部'}
+                  <Icon name="star" size={15} />
+                  {favorited ? '已收藏' : '收藏'}
                 </button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {detail.lines.length ? (
-            <div className="detail-actions">
-              <Link
-                className="btn btn-primary"
-                to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${
-                  resumeInfo ? resumeInfo.lineIndex : lineIndex
-                }/${resumeInfo ? resumeInfo.epIndex : 0}`}
-              >
-                <Icon name="play" size={15} />{' '}
-                {resumeInfo
-                  ? `继续播放 · ${resumeInfo.epName}${resumeInfo.position > 5 ? ` ${formatClock(resumeInfo.position)}` : ''}`
-                  : '立即播放'}
-              </Link>
-              <button
-                type="button"
-                className={`btn${favorited ? ' btn-ghost' : ''}`}
-                disabled={favoriteBusy}
-                onClick={() => {
-                  setFavoriteBusy(true)
-                  void toggleFavorite(toFavoriteInput(detail)).finally(() => setFavoriteBusy(false))
-                }}
-              >
-                <Icon name="star" size={15} />
-                {favorited ? '已收藏' : '收藏'}
-              </button>
-              <span className="text-3 fs-12">
-                共 {detail.lines.length} 条线路，{detail.lines.reduce((n, l) => n + l.episodes.length, 0)} 个剧集
-              </span>
-            </div>
-          ) : (
-            <div className="banner banner-warn" style={{ marginTop: 8 }}>
-              当前站点未返回可播放的剧集，{detail.netdiskNotices?.length ? '请检查下方网盘提示或' : ''}换个来源试试。
-            </div>
-          )}
-
-          {(() => {
-            const notices = detail.lines.length
-              ? (detail.netdiskNotices ?? []).filter(
-                  (n) => n.reason === 'unauthenticated' || n.reason === 'expired'
-                )
-              : (detail.netdiskNotices ?? [])
-            if (!notices.length) return null
-            return (
-              <div className="banner banner-info" style={{ marginTop: 8 }}>
-                <div>
-                  {notices.map((n, idx) => (
-                    <div key={`${n.provider}-${idx}`}>
-                      {n.message}
-                      {(n.reason === 'unauthenticated' || n.reason === 'expired') && (
-                        <>
-                          {' · '}
-                          <Link to="/netdisk" style={{ fontWeight: 600 }}>
-                            前往网盘账号登录 →
-                          </Link>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                <span className="text-3 fs-12">
+                  共 {detail.lines.length} 条线路，{detail.lines.reduce((n, l) => n + l.episodes.length, 0)} 个剧集
+                </span>
               </div>
-            )
-          })()}
+            ) : (
+              <div className="banner banner-warn" style={{ marginTop: 8 }}>
+                当前站点未返回可播放的剧集，{detail.netdiskNotices?.length ? '请检查下方网盘提示或' : ''}换个来源试试。
+              </div>
+            )}
+
+            {(() => {
+              const notices = detail.lines.length
+                ? (detail.netdiskNotices ?? []).filter(
+                    (n) => n.reason === 'unauthenticated' || n.reason === 'expired'
+                  )
+                : (detail.netdiskNotices ?? [])
+              if (!notices.length) return null
+              return (
+                <div className="banner banner-info" style={{ marginTop: 8 }}>
+                  <div>
+                    {notices.map((n, idx) => (
+                      <div key={`${n.provider}-${idx}`}>
+                        {n.message}
+                        {(n.reason === 'unauthenticated' || n.reason === 'expired') && (
+                          <>
+                            {' · '}
+                            <Link to="/netdisk" style={{ fontWeight: 600 }}>
+                              前往网盘账号登录 →
+                            </Link>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })()}
+          </div>
         </div>
       </div>
 
