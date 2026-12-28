@@ -23,6 +23,7 @@ import type {
   HistoryItem,
   HomeRail,
   HomeSection,
+  DoubanExtra,
   DoubanRail,
   TmdbEnrichInput,
   TmdbEnrichMap,
@@ -164,7 +165,10 @@ const api = {
 
   douban: {
     /** 首页豆瓣热播榜单（热播电影 / 热播剧集 / 热播综艺 / 热门动漫 / Top250） */
-    rails: (force = false): Promise<DoubanRail[]> => ipcRenderer.invoke(IPC.doubanRails, force)
+    rails: (force = false): Promise<DoubanRail[]> => ipcRenderer.invoke(IPC.doubanRails, force),
+    /** 豆瓣条目横版剧照与剧情简介（首页全屏大图用） */
+    extras: (items: Array<{ id: string; type?: string }>): Promise<Record<string, DoubanExtra>> =>
+      ipcRenderer.invoke(IPC.doubanEnrich, items)
   },
 
   tmdb: {

@@ -23,7 +23,7 @@ import {
 } from './services/danmaku'
 import { fetchSubtitle, searchSubtitles } from './services/subtitles'
 import { enrichTmdb, testTmdb } from './services/tmdb'
-import { DOUBAN_UA, listDoubanRails } from './services/douban'
+import { DOUBAN_UA, getDoubanExtras, listDoubanRails } from './services/douban'
 import { getEpgDay, getEpgNow } from './services/epg'
 import { browseCategory, clearCategoryCache, listCategories, listHomeRails } from './services/category'
 import { clearHomeCache, listHomeSections } from './services/home'
@@ -630,6 +630,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.homeSections, (_e, force?: boolean) => listHomeSections(force === true))
   ipcMain.handle(IPC.homeRails, (_e, force?: boolean) => listHomeRails(force === true))
   ipcMain.handle(IPC.doubanRails, (_e, force?: boolean) => listDoubanRails(force === true))
+  ipcMain.handle(IPC.doubanEnrich, (_e, items) => getDoubanExtras(Array.isArray(items) ? items : []))
 
   ipcMain.handle(IPC.netdiskList, () => listNetdiskAccounts())
   ipcMain.handle(IPC.netdiskCheck, (_e, provider?: NetdiskProviderId) =>

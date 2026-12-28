@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { AppSettings, Site, SiteFavorite, TmdbEnrichMap, Vod } from '@shared/types'
+import type { AppSettings, DoubanExtra, DoubanHotItem, Site, SiteFavorite, TmdbEnrichMap, Vod } from '@shared/types'
 import { Link } from 'react-router-dom'
 import { EmptyState } from '@/components/EmptyState'
 import { VodCard } from '@/components/VodCard'
-import { ContinueWatching, DoubanRail, HomeHero, RailsSkeleton } from '@/components/HomeShowcase'
+import { ContinueWatching, DoubanRail, HomeHero, RailsSkeleton, type HeroSlide } from '@/components/HomeShowcase'
 import { Icon } from '@/components/icons'
 import { mergeResults, useApp } from '@/store/useApp'
 import { normalizeName } from '@/utils/normalize'
@@ -92,7 +92,9 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
   const homeDisplayMode = settings?.homeDisplayMode ?? 'poster'
 
   const [heroTmdb, setHeroTmdb] = useState<TmdbEnrichMap>({})
-  const tmdbReady = Boolean(settings?.tmdb?.enabled && settings?.tmdb?.apiKey?.trim())
+  const [doubanHeroSlides, setDoubanHeroSlides] = useState<HeroSlide[]>([])
+  // 主进程在 Key 留空时会使用内置公共 Key，这里只看开关是否关闭
+  const tmdbReady = Boolean(settings) && settings?.tmdb?.enabled !== false
   const [pickerOpen, setPickerOpen] = useState(false)
   const [layoutControlsOpen, setLayoutControlsOpen] = useState(false)
   const [siteFavs, setSiteFavs] = useState<SiteFavorite[]>([])
@@ -248,6 +250,109 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
     }
   }, [heroItems, tmdbReady])
 
+  // 首页全屏大图：从豆瓣热播的电影 / 剧集 / 综艺 / 动画各取前 2 条（共 8 条）
+  const heroSeeds = useMemo(() => {
+    const picks: Array<{ railName: string; item: DoubanHotItem }> = []
+    for (const id of ['movie_hot', 'tv_hot', 'show_hot', 'tv_animation']) {
+      const rail = doubanRails.find((r) => r.id === id)
+      if (!rail) continue
+      for (const item of rail.items.slice(0, 2)) picks.push({ railName: rail.name, item })
+    }
+    return picks
+  }, [doubanRails])
+
+  useEffect(() => {
+    if (!heroSeeds.length) {
+      setDoubanHeroSlides([])
+      return
+    }
+    let alive = true
+    const buildMeta = (item: DoubanHotItem, tmdbScore?: string): string[] => {
+      const parts = item.subtitle
+        ? item.subtitle.split('/').map((x) => x.trim()).filter(Boolean)
+        : item.year
+          ? [item.year]
+          : []
+      const score = item.score ? `豆瓣 ${item.score}` : tmdbScore ? `TMDB ${tmdbScore}` : ''
+      return [...parts, ...(score ? [score] : [])]
+    }
+    const base: HeroSlide[] = heroSeeds.map(({ railName, item }) => ({
+      key: `db-${item.id}`,
+      title: item.title,
+      poster: item.poster,
+      backdrop: '',
+      overview: '',
+      meta: buildMeta(item),
+      sourceLabel: `豆瓣热播 · ${railName}`,
+      searchQuery: item.title
+    }))
+    setDoubanHeroSlides(base)
+    const extrasPromise = window.api.douban
+      .extras(heroSeeds.map(({ item }) => ({ id: item.id, type: item.type })))
+      .catch(() => ({}) as Record<string, DoubanExtra>)
+    const tmdbPromise: Promise<TmdbEnrichMap> = tmdbReady
+      ? window.api.tmdb
+          .enrich(
+            heroSeeds.map(({ railName, item }) => ({
+              key: `db-${item.id}`,
+              name: item.title,
+              year: item.year,
+              typeName: railName === '热播电影' ? '电影' : '电视剧'
+            }))
+          )
+          .catch(() => ({}) as TmdbEnrichMap)
+      : Promise.resolve({} as TmdbEnrichMap)
+    void Promise.all([extrasPromise, tmdbPromise]).then(([extras, tmdb]) => {
+      if (!alive) return
+      setDoubanHeroSlides(
+        base.map((slide, i) => {
+          const item = heroSeeds[i].item
+          const ex = extras?.[item.id]
+          const tm = tmdb?.[slide.key]
+          return {
+            ...slide,
+            // 横图优先级：TMDB 高清横图 → 豆瓣原生横版剧照；都没有时组件会用竖版海报模糊兜底
+            backdrop: tm?.backdropHd || tm?.backdrop || ex?.still || '',
+            poster: item.poster || tm?.poster || '',
+            overview: tm?.overview || ex?.intro || '',
+            meta: buildMeta(item, tm?.score)
+          }
+        })
+      )
+    })
+    return () => {
+      alive = false
+    }
+  }, [heroSeeds, tmdbReady])
+
+  // 豆瓣榜单不可用时的兜底：用影视源推荐列表 + TMDB 资料拼出轮播
+  const fallbackSlides = useMemo<HeroSlide[]>(() => {
+    if (!selectedSite) return []
+    return heroItems.map((vod) => {
+      const tm = heroTmdb[`${vod.siteKey}::${vod.vod_id}`]
+      const rawScore = Number(vod.vod_score) > 0 ? vod.vod_score : tm?.score || ''
+      return {
+        key: `${vod.siteKey}-${vod.vod_id}`,
+        title: vod.vod_name,
+        poster: tm?.poster || vod.vod_pic,
+        backdrop: tm?.backdrop || vod.vod_pic_wide || '',
+        overview: tm?.overview || vod.vod_content || '',
+        meta: [
+          vod.vod_year || tm?.year,
+          vod.vod_area,
+          vod.type_name,
+          vod.vod_remarks,
+          rawScore && Number(rawScore) > 0 ? `评分 ${Number(rawScore).toFixed(1)}` : ''
+        ].filter((x): x is string => Boolean(x)),
+        sourceLabel: selectedSite.name,
+        searchQuery: vod.vod_name,
+        detailTo: `/detail/${encodeURIComponent(vod.siteKey)}/${encodeURIComponent(vod.vod_id)}`
+      }
+    })
+  }, [heroItems, heroTmdb, selectedSite])
+
+  const heroSlides = doubanHeroSlides.length ? doubanHeroSlides : fallbackSlides
+
   // 在 DOM 卸载前同步记录滚动位置，并在返回首页绘制前同步恢复，避免卸载后容器高度坍塌把 scrollTop 归零覆盖
   useLayoutEffect(() => {
     const container = document.querySelector('.app-content')
@@ -273,6 +378,26 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
 
   const isCategory = Boolean(selectedSite && browse.bucket)
   const filterPanelOpen = Boolean(browse.bucket) && filterPanelBucket === browse.bucket
+
+  // 首页推荐态：头图全屏贴顶、顶部导航透明悬浮在图上；页面滚动后导航切成深色毛玻璃
+  const cinema = !isCategory && Boolean(selectedSite)
+  useEffect(() => {
+    if (!cinema) {
+      document.body.classList.remove('home-cinema', 'home-cinema-scrolled')
+      return
+    }
+    document.body.classList.add('home-cinema')
+    const container = document.querySelector('.app-content')
+    const onScroll = (): void => {
+      document.body.classList.toggle('home-cinema-scrolled', (container?.scrollTop ?? 0) > 24)
+    }
+    onScroll()
+    container?.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      container?.removeEventListener('scroll', onScroll)
+      document.body.classList.remove('home-cinema', 'home-cinema-scrolled')
+    }
+  }, [cinema])
 
   // 分类浏览翻页保序（避免下一页同片名合并后把老卡片顶乱）
   const orderRef = useRef<{ key: string; map: Map<string, number>; seq: number }>({
@@ -1224,7 +1349,7 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
             />
           ) : (
             <>
-              {heroItems.length ? <HomeHero items={heroItems} siteName={selectedSite.name} enrich={heroTmdb} /> : null}
+              {heroItems.length ? <HomeHero items={heroSlides} /> : null}
               <ContinueWatching history={history} />
 
               {doubanRails.length ? (

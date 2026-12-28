@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { DoubanRail as DoubanRailData, HistoryGroup, HomeRail, TmdbEnrichInfo, TmdbEnrichMap, Vod } from '@shared/types'
+import type { DoubanRail as DoubanRailData, HistoryGroup } from '@shared/types'
 import { Icon } from '@/components/icons'
 import { Poster } from '@/components/Poster'
-import { VodCard } from '@/components/VodCard'
 
 /** 大图轮播自动切换间隔 */
 const HERO_INTERVAL = 6000
@@ -12,27 +11,30 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function heroMeta(vod: Vod, tmdb?: TmdbEnrichInfo): string[] {
-  const rawScore = Number(vod.vod_score) > 0 ? vod.vod_score : tmdb?.score || ''
-  const score = rawScore && Number(rawScore) > 0 ? `评分 ${Number(rawScore).toFixed(1)}` : ''
-  return [vod.vod_year || tmdb?.year, vod.vod_area, vod.type_name, vod.vod_remarks, score].filter(
-    (x): x is string => Boolean(x)
-  )
+/** 首页全屏大图轮播的一条内容（可来自豆瓣热播 + TMDB/豆瓣剧照，或影视源推荐兜底） */
+export interface HeroSlide {
+  key: string
+  title: string
+  /** 竖版海报（无横图时做模糊铺底 + 右侧清晰海报卡） */
+  poster?: string
+  /** 横版高清大图（TMDB 横图 / 豆瓣剧照 / 影视源横图） */
+  backdrop?: string
+  overview?: string
+  /** 标题下的元信息，如：2026 / 西班牙 / 豆瓣 8.4 */
+  meta?: string[]
+  /** 来源说明，如：豆瓣热播 · 热播电影 */
+  sourceLabel?: string
+  /** 搜索片源用的片名 */
+  searchQuery: string
+  /** 有值显示「立即观看」；没有则只有「搜索片源」 */
+  detailTo?: string
 }
 
 /**
- * 首页顶部「今日焦点」大图轮播。
- * 优先使用接口返回的横图（vod_pic_wide），只有竖版海报时用海报做模糊铺底、右侧放清晰海报。
+ * 首页顶部「今日焦点」全屏大图轮播。
+ * 切换动效：淡入淡出 + 当前帧缓慢推近（Ken Burns）+ 文案上浮 + 竖图海报卡滑入 + 进度段动画。
  */
-export function HomeHero({
-  items,
-  siteName,
-  enrich
-}: {
-  items: Vod[]
-  siteName?: string
-  enrich?: TmdbEnrichMap
-}): JSX.Element | null {
+export function HomeHero({ items }: { items: HeroSlide[] }): JSX.Element | null {
   const navigate = useNavigate()
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -62,22 +64,20 @@ export function HomeHero({
       aria-roledescription="carousel"
       aria-label="今日焦点"
     >
-      {items.map((vod, i) => {
+      {items.map((item, i) => {
         const active = i === index
-        const tm = enrich?.[`${vod.siteKey}::${vod.vod_id}`]
         const pick = (urls: Array<string | undefined>): string =>
           urls.find((u): u is string => Boolean(u) && !failed[u as string]) || ''
-        // 横图优先级：TMDB 高清剧照 → 影视源横图；都没有才用竖版海报做模糊兜底
-        const wide = pick([tm?.backdrop, vod.vod_pic_wide])
-        const poster = pick([tm?.poster, vod.vod_pic])
+        // 横图优先；没有横图时才用竖版海报做模糊铺底 + 右侧清晰海报卡
+        const wide = pick([item.backdrop])
+        const poster = pick([item.poster])
         const bg = wide || poster
-        const meta = heroMeta(vod, tm)
-        const overview = tm?.overview || vod.vod_content || ''
-        const detailTo = `/detail/${encodeURIComponent(vod.siteKey)}/${encodeURIComponent(vod.vod_id)}`
+        const meta = item.meta ?? []
+        const searchTo = `/search?wd=${encodeURIComponent(item.searchQuery)}`
         return (
           <article
             className={`home-hero-slide${active ? ' is-active' : ''}${wide ? ' has-wide' : ''}`}
-            key={`${vod.siteKey}-${vod.vod_id}`}
+            key={item.key}
             aria-hidden={!active}
           >
             {bg ? (
@@ -91,17 +91,17 @@ export function HomeHero({
             ) : null}
             {!wide && poster ? (
               <div className="home-hero-poster" aria-hidden="true">
-                <Poster src={poster} name={vod.vod_name} />
+                <Poster src={poster} name={item.title} />
               </div>
             ) : null}
             <div className="home-hero-shade" />
             <div className="home-hero-content">
               <div className="home-hero-eyebrow">
                 <span className="home-hero-eyebrow-tag">今日焦点</span>
-                {siteName ? <span className="home-hero-eyebrow-src">来自 {siteName}</span> : null}
+                {item.sourceLabel ? <span className="home-hero-eyebrow-src">来自 {item.sourceLabel}</span> : null}
               </div>
-              <h2 className="home-hero-title" title={vod.vod_name}>
-                {vod.vod_name}
+              <h2 className="home-hero-title" title={item.title}>
+                {item.title}
               </h2>
               {meta.length ? (
                 <div className="home-hero-meta">
@@ -110,19 +110,32 @@ export function HomeHero({
                   ))}
                 </div>
               ) : null}
-              {overview ? <p className="home-hero-desc">{overview}</p> : null}
+              {item.overview ? <p className="home-hero-desc">{item.overview}</p> : null}
               <div className="home-hero-actions">
-                <Link className="home-hero-btn home-hero-btn-primary" to={detailTo} tabIndex={active ? 0 : -1}>
-                  <Icon name="play" size={15} /> 立即观看
-                </Link>
-                <button
-                  type="button"
-                  className="home-hero-btn"
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => navigate(`/search?wd=${encodeURIComponent(vod.vod_name)}`)}
-                >
-                  <Icon name="search" size={14} /> 搜索片源
-                </button>
+                {item.detailTo ? (
+                  <>
+                    <Link className="home-hero-btn home-hero-btn-primary" to={item.detailTo} tabIndex={active ? 0 : -1}>
+                      <Icon name="play" size={15} /> 立即观看
+                    </Link>
+                    <button
+                      type="button"
+                      className="home-hero-btn"
+                      tabIndex={active ? 0 : -1}
+                      onClick={() => navigate(searchTo)}
+                    >
+                      <Icon name="search" size={14} /> 搜索片源
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="home-hero-btn home-hero-btn-primary"
+                    tabIndex={active ? 0 : -1}
+                    onClick={() => navigate(searchTo)}
+                  >
+                    <Icon name="search" size={15} /> 搜索片源
+                  </button>
+                )}
               </div>
             </div>
           </article>
@@ -130,13 +143,13 @@ export function HomeHero({
       })}
       <div className="home-hero-controls">
         <div className="home-hero-segments" role="tablist" aria-label="切换焦点影片">
-          {items.map((vod, i) => (
+          {items.map((item, i) => (
             <button
-              key={`${vod.siteKey}-${vod.vod_id}-seg`}
+              key={`${item.key}-seg`}
               type="button"
               role="tab"
               aria-selected={i === index}
-              aria-label={`第 ${i + 1} 个：${vod.vod_name}`}
+              aria-label={`第 ${i + 1} 个：${item.title}`}
               className={`home-hero-seg${i === index ? ' is-active' : ''}`}
               onClick={() => setIndex(i)}
             >
@@ -220,47 +233,6 @@ export function ContinueWatching({ history }: { history: HistoryGroup[] }): JSX.
   )
 }
 
-/** 分类轨道：一个分类一行，横向滑动，点标题旁「查看全部」进入现有分类页 */
-export function CategoryRail({
-  rail,
-  onOpen
-}: {
-  rail: HomeRail
-  onOpen: (bucket: string) => void
-}): JSX.Element {
-  const trackRef = useRef<HTMLDivElement>(null)
-  const scrollBy = (dir: number): void => {
-    const el = trackRef.current
-    if (!el) return
-    el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.8), behavior: 'smooth' })
-  }
-  return (
-    <section className="home-rail home-cat-rail" aria-label={rail.bucket}>
-      <div className="home-rail-head">
-        <h3 className="home-rail-title">{rail.bucket}</h3>
-        <button type="button" className="home-rail-more" onClick={() => onOpen(rail.bucket)}>
-          查看全部 ›
-        </button>
-      </div>
-      <div className="home-rail-scroll">
-        <div className="home-rail-track home-poster-track" ref={trackRef}>
-          {rail.items.map((vod) => (
-            <div className="home-rail-card" key={`${vod.siteKey}-${vod.vod_id}`}>
-              <VodCard vod={vod} />
-            </div>
-          ))}
-        </div>
-        <button type="button" className="home-rail-arrow is-prev" onClick={() => scrollBy(-1)} aria-label="向左滚动">
-          ‹
-        </button>
-        <button type="button" className="home-rail-arrow is-next" onClick={() => scrollBy(1)} aria-label="向右滚动">
-          ›
-        </button>
-      </div>
-    </section>
-  )
-}
-
 /**
  * 豆瓣热播榜单轨道（热播电影 / 热播剧集 / 热播综艺 / 热门动漫 / Top250）。
  * 数据口径与修狗TV一致；卡片只承担导航：点开拿片名去已启用影视源搜索播放。
@@ -314,7 +286,7 @@ export function DoubanRail({ rail }: { rail: DoubanRailData }): JSX.Element {
   )
 }
 
-/** 分类轨道加载中的骨架占位 */
+/** 榜单加载中的骨架占位 */
 export function RailsSkeleton(): JSX.Element {
   return (
     <div className="home-rails-skeleton" aria-hidden="true">

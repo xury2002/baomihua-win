@@ -70,7 +70,8 @@ export function Detail(): JSX.Element {
   const [lineIndex, setLineIndex] = useState(() => (savedDetailUi.key === key ? savedDetailUi.lineIndex : 0))
   const [descOpen, setDescOpen] = useState(false)
   const [tmdb, setTmdb] = useState<TmdbEnrichInfo | null>(null)
-  const tmdbReady = Boolean(settings?.tmdb?.enabled && settings?.tmdb?.apiKey?.trim())
+  // 主进程在 Key 留空时会使用内置公共 Key，这里只看开关是否关闭
+  const tmdbReady = Boolean(settings) && settings?.tmdb?.enabled !== false
   const [descOverflow, setDescOverflow] = useState(false)
   const [reversed, setReversed] = useState(() => (savedDetailUi.key === key ? savedDetailUi.reversed : false))
   const descRef = useRef<HTMLDivElement | null>(null)

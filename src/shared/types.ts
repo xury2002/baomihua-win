@@ -1021,6 +1021,14 @@ export interface DoubanHotItem {
   score?: string
   year?: string
   subtitle?: string
+  /** 豆瓣条目类型（movie / tv），取剧照与简介时用来走对路径 */
+  type?: 'movie' | 'tv'
+}
+
+/** 豆瓣条目的横版剧照与剧情简介（首页全屏大图用） */
+export interface DoubanExtra {
+  still?: string
+  intro?: string
 }
 
 /** 首页豆瓣热播榜单（热播电影 / 热播剧集 / 热播综艺 / 热门动漫 / Top250） */

@@ -107,6 +107,8 @@ export const IPC = {
   homeRails: 'home:rails',
   /** 首页豆瓣热播榜单（热播电影 / 热播剧集 / 热播综艺 / 热门动漫 / Top250） */
   doubanRails: 'douban:rails',
+  /** 豆瓣条目横版剧照与剧情简介（首页全屏大图用） */
+  doubanEnrich: 'douban:enrich',
 
   /** 影片资料增强（TMDB）：批量查高清横图与简介 */
   tmdbEnrich: 'tmdb:enrich',
