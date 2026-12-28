@@ -671,6 +671,7 @@ export function Player(): JSX.Element {
         referer,
         accent: settings?.accent,
         disableSpaceHotkey: true,
+        disableClickToggle: true,
         filterAds: isLocalTc ? false : settings?.filterAds !== false,
         onHlsAdsFiltered: (count, duration) => {
           if (!alive || playback.adToastShown) return

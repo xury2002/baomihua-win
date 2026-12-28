@@ -223,6 +223,8 @@ export interface ArtOptions {
   hotSwitch?: boolean
   /** 禁用 Artplayer 内置 Space 热键（播放页自行提供全局空格播放/暂停，避免双重触发抵消） */
   disableSpaceHotkey?: boolean
+  /** 点播：取消画面单击暂停/恢复播放（避免误触），保留双击全屏 */
+  disableClickToggle?: boolean
   accent?: string
   poster?: string
   /** 直播源通常没有时长/倍速的意义 */
@@ -587,6 +589,40 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
         },
         true
       )
+    }
+  }
+
+  // 点播：取消画面单击暂停/恢复（容易误操作），只保留双击全屏；控制栏按钮与空格键不受影响。
+  if (opts.disableClickToggle && !opts.live) {
+    const playerEl = art.template?.$player as HTMLElement | undefined
+    if (playerEl) {
+      let lastClickAt = 0
+      let clickTimer: number | null = null
+      const onClickCapture = (e: MouseEvent): void => {
+        if (e.target !== art.video) return
+        e.preventDefault()
+        e.stopPropagation()
+        const now = Date.now()
+        if (now - lastClickAt <= 300) {
+          lastClickAt = 0
+          if (clickTimer !== null) {
+            window.clearTimeout(clickTimer)
+            clickTimer = null
+          }
+          art.fullscreen = !art.fullscreen
+          return
+        }
+        lastClickAt = now
+        clickTimer = window.setTimeout(() => {
+          clickTimer = null
+          lastClickAt = 0
+        }, 320)
+      }
+      playerEl.addEventListener('click', onClickCapture, true)
+      art.on('destroy', () => {
+        playerEl.removeEventListener('click', onClickCapture, true)
+        if (clickTimer !== null) window.clearTimeout(clickTimer)
+      })
     }
   }
 

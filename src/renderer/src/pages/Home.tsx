@@ -379,8 +379,8 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
   const isCategory = Boolean(selectedSite && browse.bucket)
   const filterPanelOpen = Boolean(browse.bucket) && filterPanelBucket === browse.bucket
 
-  // 首页推荐态：头图全屏贴顶、顶部导航透明悬浮在图上；页面滚动后导航切成深色毛玻璃
-  const cinema = !isCategory && Boolean(selectedSite)
+  // 首页各板块（推荐与各分类页）：头图全屏贴顶、顶部导航透明悬浮在图上；页面滚动后导航切成深色毛玻璃
+  const cinema = Boolean(selectedSite)
   useEffect(() => {
     if (!cinema) {
       document.body.classList.remove('home-cinema', 'home-cinema-scrolled')
@@ -1029,6 +1029,7 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
 
   return (
     <div className="page ysc-home" data-poster-size={homePosterSize} data-display-mode={homeDisplayMode}>
+      {selectedSite && heroSlides.length ? <HomeHero items={heroSlides} /> : null}
       <div className="home-top-bar">
         <div className="chips home-cat-tabs">
           {selectedSite ? (
@@ -1349,7 +1350,6 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
             />
           ) : (
             <>
-              {heroItems.length ? <HomeHero items={heroSlides} /> : null}
               <ContinueWatching history={history} />
 
               {doubanRails.length ? (
