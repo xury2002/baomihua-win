@@ -23,6 +23,7 @@ import {
 } from './services/danmaku'
 import { fetchSubtitle, searchSubtitles } from './services/subtitles'
 import { enrichTmdb, testTmdb } from './services/tmdb'
+import { DOUBAN_UA, listDoubanRails } from './services/douban'
 import { getEpgDay, getEpgNow } from './services/epg'
 import { browseCategory, clearCategoryCache, listCategories, listHomeRails } from './services/category'
 import { clearHomeCache, listHomeSections } from './services/home'
@@ -628,6 +629,7 @@ function registerIpc(): void {
 
   ipcMain.handle(IPC.homeSections, (_e, force?: boolean) => listHomeSections(force === true))
   ipcMain.handle(IPC.homeRails, (_e, force?: boolean) => listHomeRails(force === true))
+  ipcMain.handle(IPC.doubanRails, (_e, force?: boolean) => listDoubanRails(force === true))
 
   ipcMain.handle(IPC.netdiskList, () => listNetdiskAccounts())
   ipcMain.handle(IPC.netdiskCheck, (_e, provider?: NetdiskProviderId) =>
@@ -731,6 +733,11 @@ void app.whenReady().then(async () => {
     (details, callback) => {
       const extra = headersFor(details.url)
       if (extra) Object.assign(details.requestHeaders, extra)
+      // 豆瓣图床（img*.doubanio.com）有防盗链：必须同时带浏览器 UA 与 m.douban.com 来源页
+      else if (/^https?:\/\/(?:[^/]+\.)?(?:doubanio|douban)\.com\//i.test(details.url)) {
+        details.requestHeaders['User-Agent'] = DOUBAN_UA
+        details.requestHeaders['Referer'] = 'https://m.douban.com/'
+      }
       callback({ requestHeaders: details.requestHeaders })
     }
   )

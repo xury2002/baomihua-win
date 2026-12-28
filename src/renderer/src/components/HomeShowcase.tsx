@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { HistoryGroup, HomeRail, TmdbEnrichInfo, TmdbEnrichMap, Vod } from '@shared/types'
+import type { DoubanRail as DoubanRailData, HistoryGroup, HomeRail, TmdbEnrichInfo, TmdbEnrichMap, Vod } from '@shared/types'
 import { Icon } from '@/components/icons'
 import { Poster } from '@/components/Poster'
 import { VodCard } from '@/components/VodCard'
@@ -139,7 +139,11 @@ export function HomeHero({
               aria-label={`第 ${i + 1} 个：${vod.vod_name}`}
               className={`home-hero-seg${i === index ? ' is-active' : ''}`}
               onClick={() => setIndex(i)}
-            />
+            >
+              {i === index && !paused && !hovered ? (
+                <span className="home-hero-seg-fill" key={`${index}-${paused}-${hovered}`} />
+              ) : null}
+            </button>
           ))}
         </div>
         <span className="home-hero-count">
@@ -243,6 +247,59 @@ export function CategoryRail({
           {rail.items.map((vod) => (
             <div className="home-rail-card" key={`${vod.siteKey}-${vod.vod_id}`}>
               <VodCard vod={vod} />
+            </div>
+          ))}
+        </div>
+        <button type="button" className="home-rail-arrow is-prev" onClick={() => scrollBy(-1)} aria-label="向左滚动">
+          ‹
+        </button>
+        <button type="button" className="home-rail-arrow is-next" onClick={() => scrollBy(1)} aria-label="向右滚动">
+          ›
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/**
+ * 豆瓣热播榜单轨道（热播电影 / 热播剧集 / 热播综艺 / 热门动漫 / Top250）。
+ * 数据口径与修狗TV一致；卡片只承担导航：点开拿片名去已启用影视源搜索播放。
+ */
+export function DoubanRail({ rail }: { rail: DoubanRailData }): JSX.Element {
+  const trackRef = useRef<HTMLDivElement>(null)
+  const scrollBy = (dir: number): void => {
+    const el = trackRef.current
+    if (!el) return
+    el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.8), behavior: 'smooth' })
+  }
+  return (
+    <section className="home-rail home-douban-rail" aria-label={rail.name}>
+      <div className="home-rail-head">
+        <h3 className="home-rail-title">
+          {rail.name}
+          <span className="home-rail-tag">豆瓣</span>
+        </h3>
+      </div>
+      <div className="home-rail-scroll">
+        <div className="home-rail-track home-poster-track" ref={trackRef}>
+          {rail.items.map((item) => (
+            <div className="home-rail-card" key={`${rail.id}-${item.id}`}>
+              <Link
+                className="vod-card ysc-card ysc-card-overlay douban-card"
+                to={`/search?wd=${encodeURIComponent(item.title)}`}
+                title={`${item.title} · 点击搜索片源`}
+              >
+                <div className="ysc-card-poster">
+                  <Poster src={item.poster} name={item.title} />
+                  <span className="ysc-badge douban-badge">豆瓣</span>
+                  {item.score ? <span className="ysc-score">{item.score}</span> : null}
+                  <div className="ysc-card-shade" />
+                  <div className="ysc-card-caption">
+                    <div className="ysc-card-name">{item.title}</div>
+                    {item.subtitle ? <div className="ysc-card-sub">{item.subtitle}</div> : null}
+                  </div>
+                </div>
+              </Link>
             </div>
           ))}
         </div>

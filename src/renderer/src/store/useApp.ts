@@ -12,6 +12,7 @@ import type {
   HistoryItem,
   HomeRail,
   HomeSection,
+  DoubanRail,
   ThemeMode,
   LiveResult,
   NetdiskAccountStatus,
@@ -160,6 +161,8 @@ const staleCatalog = () => {
 let browseRunId = 0
 /** 首页分类轨道请求代次：换源 / 刷新后旧请求的结果要丢弃 */
 let railsRunId = 0
+/** 豆瓣热播榜单请求代次 */
+let doubanRailsRunId = 0
 
 /**
  * 后台预取的下一页。
@@ -419,6 +422,10 @@ interface AppState {
   rails: HomeRail[]
   railsLoading: boolean
   railsLoaded: boolean
+  /** 首页豆瓣热播榜单（热播电影 / 热播剧集 / 热播综艺 / 热门动漫 / Top250） */
+  doubanRails: DoubanRail[]
+  doubanRailsLoading: boolean
+  doubanRailsLoaded: boolean
 
   /** 网盘账号状态（脱敏） */
   netdiskAccounts: NetdiskAccountStatus[]
@@ -458,6 +465,8 @@ interface AppState {
   loadHome: (force?: boolean) => Promise<void>
   /** 拉首页分类轨道；force=true 时连主进程的 10 分钟缓存一起绕过 */
   loadRails: (force?: boolean) => Promise<void>
+  /** 拉首页豆瓣热播榜单；force=true 时忽略 8 分钟缓存 */
+  loadDoubanRails: (force?: boolean) => Promise<void>
   notify: (text: string, kind?: Toast['kind'], duration?: number) => number
   dismiss: (id: number) => void
 }
@@ -498,6 +507,9 @@ export const useApp = create<AppState>((set, get) => ({
   rails: [],
   railsLoading: false,
   railsLoaded: false,
+  doubanRails: [],
+  doubanRailsLoading: false,
+  doubanRailsLoaded: false,
 
   netdiskAccounts: [],
 
@@ -917,6 +929,21 @@ export const useApp = create<AppState>((set, get) => ({
     } catch (err) {
       set({ homeLoading: false, homeLoaded: true })
       get().notify(`首页内容位拉取失败：${(err as Error).message}`, 'danger')
+    }
+  },
+
+  async loadDoubanRails(force = false) {
+    if (!force && (get().doubanRailsLoading || get().doubanRailsLoaded)) return
+    const runId = ++doubanRailsRunId
+    set(force ? { doubanRailsLoading: true, doubanRailsLoaded: false } : { doubanRailsLoading: true })
+    try {
+      const doubanRails = await window.api.douban.rails(force)
+      if (runId !== doubanRailsRunId) return
+      set({ doubanRails, doubanRailsLoading: false, doubanRailsLoaded: true })
+    } catch {
+      if (runId !== doubanRailsRunId) return
+      // 豆瓣拉不到就回退原来的推荐海报墙，不打扰用户
+      set({ doubanRailsLoading: false, doubanRailsLoaded: true })
     }
   },
 

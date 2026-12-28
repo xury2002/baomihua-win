@@ -5,7 +5,7 @@ import type { AppSettings, Site, SiteFavorite, TmdbEnrichMap, Vod } from '@share
 import { Link } from 'react-router-dom'
 import { EmptyState } from '@/components/EmptyState'
 import { VodCard } from '@/components/VodCard'
-import { CategoryRail, ContinueWatching, HomeHero, RailsSkeleton } from '@/components/HomeShowcase'
+import { ContinueWatching, DoubanRail, HomeHero, RailsSkeleton } from '@/components/HomeShowcase'
 import { Icon } from '@/components/icons'
 import { mergeResults, useApp } from '@/store/useApp'
 import { normalizeName } from '@/utils/normalize'
@@ -70,10 +70,10 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
   const homeLoading = useApp((s) => s.homeLoading)
   const homeLoaded = useApp((s) => s.homeLoaded)
   const loadHome = useApp((s) => s.loadHome)
-  const rails = useApp((s) => s.rails)
-  const railsLoading = useApp((s) => s.railsLoading)
-  const railsLoaded = useApp((s) => s.railsLoaded)
-  const loadRails = useApp((s) => s.loadRails)
+  const doubanRails = useApp((s) => s.doubanRails)
+  const doubanRailsLoading = useApp((s) => s.doubanRailsLoading)
+  const doubanRailsLoaded = useApp((s) => s.doubanRailsLoaded)
+  const loadDoubanRails = useApp((s) => s.loadDoubanRails)
   const history = useApp((s) => s.history)
   const categories = useApp((s) => s.categories)
   const categoriesLoading = useApp((s) => s.categoriesLoading)
@@ -201,11 +201,11 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
     if (!categories.length && !categoriesLoading) void loadCategories()
   }, [selectedSite, categories.length, categoriesLoading, loadCategories])
 
-  // 首页分类轨道（大图轮播下方的横向分类行）
+  // 首页豆瓣热播榜单（大图轮播下方的横向榜单行，数据口径与修狗TV一致）
   useEffect(() => {
     if (!selectedSite) return
-    if (!railsLoaded && !railsLoading) void loadRails()
-  }, [selectedSite, railsLoaded, railsLoading, loadRails])
+    if (!doubanRailsLoaded && !doubanRailsLoading) void loadDoubanRails()
+  }, [selectedSite, doubanRailsLoaded, doubanRailsLoading, loadDoubanRails])
 
   const heroItems = useMemo(() => {
     const seen = new Set<string>()
@@ -380,7 +380,7 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
     document.querySelector('.app-content')?.scrollTo({ top: 0 })
     try {
       await updateSettings({ homeSites: key ? [key] : [] })
-      await Promise.all([loadHome(true), loadCategories(), loadRails(true)])
+      await Promise.all([loadHome(true), loadCategories()])
     } finally {
       setSwitching(false)
     }
@@ -971,10 +971,10 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
             <button
               type="button"
               className="btn btn-sm"
-              disabled={homeLoading || switching || railsLoading}
-              onClick={() => void Promise.all([loadHome(true), loadCategories(), loadRails(true)])}
+              disabled={homeLoading || switching || doubanRailsLoading}
+              onClick={() => void Promise.all([loadHome(true), loadCategories(), loadDoubanRails(true)])}
             >
-              {homeLoading || railsLoading ? <span className="spin" /> : <Icon name="refresh" size={13} />} 刷新
+              {homeLoading || doubanRailsLoading ? <span className="spin" /> : <Icon name="refresh" size={13} />} 刷新
             </button>
           ) : null}
 
@@ -1227,11 +1227,9 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
               {heroItems.length ? <HomeHero items={heroItems} siteName={selectedSite.name} enrich={heroTmdb} /> : null}
               <ContinueWatching history={history} />
 
-              {rails.length ? (
-                rails.map((rail) => (
-                  <CategoryRail key={rail.bucket} rail={rail} onOpen={pickCategory} />
-                ))
-              ) : railsLoading ? (
+              {doubanRails.length ? (
+                doubanRails.map((rail) => <DoubanRail key={rail.id} rail={rail} />)
+              ) : doubanRailsLoading ? (
                 <RailsSkeleton />
               ) : home.length ? (
                 home.map((section) => (
@@ -1259,7 +1257,7 @@ export function Home({ autoOpenPicker = false, onPickerAutoOpened }: HomeProps =
                 ))
               ) : null}
 
-              {(homeLoading || switching) && !heroItems.length && !rails.length ? (
+              {(homeLoading || switching) && !heroItems.length && !doubanRails.length ? (
                 <div className="section">
                   <div className="section-head">
                     <div className="section-title">正在读取「{selectedSite.name}」的最近更新…</div>

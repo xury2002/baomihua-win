@@ -23,6 +23,7 @@ import type {
   HistoryItem,
   HomeRail,
   HomeSection,
+  DoubanRail,
   TmdbEnrichInput,
   TmdbEnrichMap,
   LibrarySnapshot,
@@ -159,6 +160,11 @@ const api = {
       ipcRenderer.invoke(IPC.homeSections, force),
     /** 首页分类轨道（大图轮播下方的横向分类行） */
     rails: (force = false): Promise<HomeRail[]> => ipcRenderer.invoke(IPC.homeRails, force)
+  },
+
+  douban: {
+    /** 首页豆瓣热播榜单（热播电影 / 热播剧集 / 热播综艺 / 热门动漫 / Top250） */
+    rails: (force = false): Promise<DoubanRail[]> => ipcRenderer.invoke(IPC.doubanRails, force)
   },
 
   tmdb: {

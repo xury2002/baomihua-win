@@ -1012,3 +1012,20 @@ export interface HomeRail {
   bucket: string
   items: Vod[]
 }
+
+/** 豆瓣热播榜单条目（只承担导航：点卡片拿片名去已启用影视源搜索） */
+export interface DoubanHotItem {
+  id: string
+  title: string
+  poster: string
+  score?: string
+  year?: string
+  subtitle?: string
+}
+
+/** 首页豆瓣热播榜单（热播电影 / 热播剧集 / 热播综艺 / 热门动漫 / Top250） */
+export interface DoubanRail {
+  id: string
+  name: string
+  items: DoubanHotItem[]
+}
