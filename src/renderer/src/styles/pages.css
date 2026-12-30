@@ -4272,3 +4272,490 @@ body.live-tv-mode .app-content {
   color: #fff;
   font-weight: 700;
 }
+
+/* ==========================================================================
+   直播页 · 鸿蒙爆米花配色（2026-12-30）
+   深色影院底 + 橙强调 + 高通透毛玻璃侧栏（208px 窄栏，实时透出背后视频）
+   ========================================================================== */
+.page.live-tv-page .ltv-shell {
+  --ltv-side-w: 208px;
+  background: #0b0d10;
+}
+
+.page.live-tv-page .ltv-shell.ltv-side-stage-1 {
+  --ltv-side-w: 208px;
+}
+
+.page.live-tv-page .ltv-shell.ltv-side-stage-2 {
+  --ltv-side-w: 0px;
+}
+
+.page.live-tv-page .ltv-side {
+  flex-direction: column;
+  width: var(--ltv-side-w);
+  background: rgba(22, 22, 26, 0.34);
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0 18px 18px 0;
+  -webkit-backdrop-filter: blur(40px) saturate(190%);
+  backdrop-filter: blur(40px) saturate(190%);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.32), inset -1px 0 0 rgba(255, 255, 255, 0.05);
+  color: #fff;
+  transition: width 0.22s var(--ease);
+}
+
+.page.live-tv-page .ltv-groups {
+  width: 100%;
+  height: auto;
+  flex: 0 0 auto;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: #fff;
+  scrollbar-width: none;
+}
+
+.page.live-tv-page .ltv-shell.ltv-side-stage-1 .ltv-groups {
+  display: none;
+  width: auto;
+  padding: 0;
+  opacity: 1;
+}
+
+.page.live-tv-page .ltv-group {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  background: rgba(20, 20, 24, 0.32);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 26px;
+  text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  white-space: nowrap;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.page.live-tv-page .ltv-group:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.page.live-tv-page .ltv-group.active {
+  background: var(--accent);
+  border-color: transparent;
+  color: #141416;
+  font-weight: 700;
+  text-shadow: none;
+  box-shadow: 0 6px 16px rgba(255, 106, 26, 0.3);
+}
+
+.page.live-tv-page .ltv-channels {
+  width: 100%;
+  flex: 1 1 auto;
+  padding: 6px 6px 10px;
+  background: transparent;
+}
+
+.page.live-tv-page .ltv-channel {
+  height: 40px;
+  padding: 0 6px 0 8px;
+  gap: 5px;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 12.5px;
+}
+
+.page.live-tv-page .ltv-channel:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.page.live-tv-page .ltv-channel.active {
+  background: rgba(255, 106, 26, 0.22);
+  color: #fff;
+}
+
+.page.live-tv-page .ltv-channel-name {
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.62);
+}
+
+.page.live-tv-page .ltv-channel-meta {
+  display: none;
+}
+
+.page.live-tv-page .ltv-channel-ms {
+  color: #57e389;
+  font-size: 10.5px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+
+.page.live-tv-page .ltv-channel-star {
+  width: 18px;
+  height: 18px;
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.page.live-tv-page .ltv-channel-star.is-on {
+  color: #ffb13d;
+}
+
+.page.live-tv-page .ltv-empty {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.page.live-tv-page .ltv-side-toggle {
+  left: var(--ltv-side-w);
+  width: 20px;
+  height: 54px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+  background: rgba(20, 20, 22, 0.55);
+  color: #fff;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: none;
+}
+
+.page.live-tv-page .ltv-side-toggle:hover {
+  background: var(--accent);
+  color: #141416;
+}
+
+/* 顶栏按钮在亮画面上加深底色，保证可读 */
+.page.live-tv-page .ltv-filter-btn,
+.page.live-tv-page .ltv-search,
+.page.live-tv-page .ltv-option-btn {
+  background: rgba(16, 16, 18, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fff;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.page.live-tv-page .ltv-filter-btn.is-on,
+.page.live-tv-page .ltv-option-btn.is-on {
+  background: rgba(52, 24, 10, 0.86);
+  border-color: rgba(255, 106, 26, 0.5);
+  color: #ff9a5c;
+}
+
+.page.live-tv-page .ltv-search-input {
+  color: #fff;
+}
+
+.page.live-tv-page .ltv-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.page.live-tv-page .ltv-ctrl {
+  background: rgba(20, 20, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.page.live-tv-page .ltv-ctrl:hover {
+  background: rgba(48, 48, 56, 0.86);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+/* ---------- 自定义直播全屏页 ---------- */
+.page.live-tv-page.live-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9999 !important;
+  background: #000 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+}
+
+.page.live-tv-page.live-fullscreen .ltv-shell {
+  --ltv-side-w: 0px;
+}
+
+.page.live-tv-page.live-fullscreen .ltv-side,
+.page.live-tv-page.live-fullscreen .ltv-side-toggle,
+.page.live-tv-page.live-fullscreen .ltv-topbar,
+.page.live-tv-page.live-fullscreen .ltv-info,
+.page.live-tv-page.live-fullscreen .ltv-controls,
+.page.live-tv-page.live-fullscreen .ltv-progress {
+  display: none !important;
+}
+
+.page.live-tv-page.live-fullscreen .ltv-main {
+  width: 100vw;
+  height: 100vh;
+}
+
+.page.live-tv-page.live-fullscreen .ltv-stage-wrap {
+  width: 100vw;
+  height: 100vh;
+}
+
+.ltv-fs-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+}
+
+.ltv-fs-click {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.42) 0%, transparent 18%, transparent 70%, rgba(0, 0, 0, 0.72) 100%);
+}
+
+.ltv-fs-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.ltv-fs-top {
+  position: absolute;
+  left: 24px;
+  right: 20px;
+  top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+}
+
+.ltv-fs-live {
+  display: inline-flex;
+  align-items: center;
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #141416;
+  font-size: 11px;
+  font-weight: 800;
+  text-shadow: none;
+}
+
+.ltv-fs-name {
+  font-size: 21px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 40vw;
+}
+
+.ltv-fs-sub {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ltv-fs-top .grow {
+  flex: 1;
+}
+
+.ltv-fs-btn {
+  pointer-events: auto;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(20, 20, 22, 0.55);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  text-shadow: none;
+  white-space: nowrap;
+}
+
+.ltv-fs-btn:hover {
+  background: rgba(48, 48, 56, 0.86);
+}
+
+.ltv-fs-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(20, 20, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 12.5px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  white-space: nowrap;
+}
+
+.ltv-fs-drawer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 208px;
+  max-width: 78vw;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  background: rgba(22, 22, 26, 0.34);
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(40px) saturate(190%);
+  backdrop-filter: blur(40px) saturate(190%);
+  box-shadow: 24px 0 70px rgba(0, 0, 0, 0.32), inset -1px 0 0 rgba(255, 255, 255, 0.05);
+  transform: translateX(-104%);
+  transition: transform 0.34s var(--ease);
+  color: #fff;
+}
+
+.ltv-fs-drawer.open {
+  transform: none;
+}
+
+.ltv-fs-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px 10px;
+}
+
+.ltv-fs-drawer-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+
+.ltv-fs-drawer-head span {
+  margin-left: auto;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.66);
+  font-family: var(--mono, "Cascadia Mono", Consolas, monospace);
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+
+.ltv-fs-groups {
+  display: flex;
+  gap: 5px;
+  padding: 0 12px 10px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ltv-fs-groups::-webkit-scrollbar {
+  display: none;
+}
+
+.ltv-fs-group {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(20, 20, 24, 0.32);
+  color: #fff;
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.ltv-fs-group.on {
+  background: var(--accent);
+  border-color: transparent;
+  color: #141416;
+  font-weight: 700;
+  text-shadow: none;
+}
+
+.ltv-fs-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 2px 8px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.ltv-fs-chan {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 7px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.18s var(--ease);
+}
+
+.ltv-fs-chan:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ltv-fs-chan.on {
+  background: rgba(255, 106, 26, 0.22);
+}
+
+.ltv-fs-chan-nm {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ltv-fs-chan-ms {
+  flex: 0 0 auto;
+  font-family: var(--mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 10.5px;
+  color: #57e389;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+
+.ltv-fs-empty {
+  padding: 26px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.ltv-fs-foot {
+  padding: 9px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.64);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}

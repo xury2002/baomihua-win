@@ -215,6 +215,26 @@ function compareTvOrder(a: string, b: string): number {
 }
 
 /** 记录每个频道最后成功播放的线路，下次选台优先使用（跨重启保留） */
+
+/** 上次最后观看的频道：下次打开直播页自动恢复并直接播放 */
+const LAST_CHANNEL_KEY = 'ysc-live-last-channel-v1'
+function loadLastChannel(): { name: string } | null {
+  try {
+    const raw = localStorage.getItem(LAST_CHANNEL_KEY)
+    if (!raw) return null
+    const obj = JSON.parse(raw) as { name?: string }
+    return obj && typeof obj.name === 'string' && obj.name ? { name: obj.name } : null
+  } catch {
+    return null
+  }
+}
+function saveLastChannel(name: string): void {
+  try {
+    localStorage.setItem(LAST_CHANNEL_KEY, JSON.stringify({ name, at: Date.now() }))
+  } catch {
+    /* ignore */
+  }
+}
 const LAST_LINE_KEY = 'ysc-live-last-line-v1'
 let lastLineCache: Record<string, string> | null = null
 function loadLastLines(): Record<string, string> {
@@ -317,7 +337,7 @@ export function Live(): JSX.Element {
   const updateSettings = useApp((s) => s.updateSettings)
   const notify = useApp((s) => s.notify)
 
-  const [group, setGroup] = useState<string>(() => savedLiveUi.group)
+  const [group, setGroup] = useState<string>(() => savedLiveUi.group || 'all')
   const [kw, setKw] = useState(() => savedLiveUi.kw)
   const [selectedSourceId, setSelectedSourceId] = useState<string>(() => savedLiveUi.source || 'all')
   const [picked, setPicked] = useState<LiveChannelEntry | null>(null)
@@ -344,6 +364,13 @@ export function Live(): JSX.Element {
   const groupFilterRef = useRef<HTMLDivElement | null>(null)
   // 影视仓 TV 风格直播页：左侧双列分步收起（0=全显示，1=隐藏分类列，2=隐藏频道列）、频道可按速度排序
   const [sideStage, setSideStage] = useState<0 | 1 | 2>(0)
+  // 自定义直播全屏页：单击画面从左侧呼出频道列表
+  const [fullMode, setFullMode] = useState(false)
+  const [fsDrawer, setFsDrawer] = useState(false)
+  const fullModeRef = useRef(false)
+  const fsDrawerRef = useRef(false)
+  fullModeRef.current = fullMode
+  fsDrawerRef.current = fsDrawer
   const [sortBySpeed, setSortBySpeed] = useState(false)
   const [epgInfo, setEpgInfo] = useState<{ current?: EpgProgram; next?: EpgProgram }>({})
   // 节目单弹窗：当天完整节目表、当前节目进度与节目提醒
@@ -649,16 +676,15 @@ export function Live(): JSX.Element {
     for (const c of sourcePool) buckets[categoryOf(c.name, c.group)].push(c)
     return [
       { name: 'cctv', label: '央视', channels: buckets.cctv },
-      { name: 'satellite', label: '地方卫视', channels: buckets.satellite },
-      { name: 'other', label: '其他频道', channels: buckets.other }
+      { name: 'satellite', label: '卫视', channels: buckets.satellite },
+      { name: 'other', label: '其他', channels: buckets.other }
     ]
   }, [sourcePool])
 
-  // 默认落在「央视」；保留会话内选中的分类
+  // 默认三项都不选 = 全部频道；选中项再点一次取消，回到全部
   useEffect(() => {
-    // 「全部频道」是合法选项，不能被下面的兜底逻辑重置回「央视」
     if (group === 'all' || categoryGroups.some((g) => g.name === group)) return
-    setGroup('cctv')
+    setGroup('all')
   }, [categoryGroups, group])
 
   const channels = useMemo(() => {
@@ -951,6 +977,7 @@ export function Live(): JSX.Element {
     async (channel: LiveChannelEntry): Promise<void> => {
       setManagerCollapsed(true)
       setPicked(channel)
+      saveLastChannel(channel.name)
       setPickSeq((n) => n + 1)
 
       const dead = deadLinesRef.current
@@ -995,6 +1022,21 @@ export function Live(): JSX.Element {
     },
     [health, notify, probe]
   )
+
+  // 打开直播页时恢复上次最后观看的频道并直接播放（每次进入只恢复一次）
+  const lastRestoredRef = useRef(false)
+  useEffect(() => {
+    if (lastRestoredRef.current || !sourcePool.length) return
+    lastRestoredRef.current = true
+    const last = loadLastChannel()
+    if (!last?.name) return
+    const hit = sourcePool.find((c) => c.name === last.name)
+    if (!hit) return
+    setKw('')
+    setGroup('all')
+    void play(hit)
+    notify(`已恢复上次观看：${hit.name}，直接播放`, 'success')
+  }, [sourcePool, play, notify])
 
   const addLiveSubscription = useCallback(async (): Promise<void> => {
     const url = subUrlDraft.trim()
@@ -1380,6 +1422,21 @@ export function Live(): JSX.Element {
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
       if (isTyping(e.target)) return
+      if (fullModeRef.current) {
+        if (e.key === 'Escape' || e.key === 'Enter') {
+          e.preventDefault()
+          e.stopPropagation()
+          if (e.key === 'Escape' && fsDrawerRef.current) setFsDrawer(false)
+          else setFullMode(false)
+          return
+        }
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault()
+          e.stopPropagation()
+          stepChannelRef.current(e.key === 'ArrowRight' ? 1 : -1)
+        }
+        return
+      }
       const art = artRef.current
       // Enter：进入 / 退出原生全屏（覆盖 Windows 任务栏）；ESC：退出全屏
       if (e.key === 'Enter' || e.key === 'Escape') {
@@ -1614,7 +1671,7 @@ export function Live(): JSX.Element {
   }
 
   return (
-    <div className="page live-tv-page">
+    <div className={`page live-tv-page${fullMode ? ' live-fullscreen' : ''}`}>
       {failed.length ? (
         <div className="banner banner-warn">
           {failed.length} 个直播源没拉到频道：{failed.map((s) => s.name).join('、')}
@@ -1635,16 +1692,6 @@ export function Live(): JSX.Element {
         <div className={`ltv-shell ltv-side-stage-${sideStage}`}>
           <aside className="ltv-side">
             <div className="ltv-groups">
-              <button
-                type="button"
-                className={`ltv-group${!kw && group === 'all' ? ' active' : ''}`}
-                onClick={() => {
-                  setKw('')
-                  setGroup('all')
-                }}
-              >
-                全部频道
-              </button>
               {categoryGroups.map((g) => (
                 <button
                   type="button"
@@ -1652,7 +1699,7 @@ export function Live(): JSX.Element {
                   className={`ltv-group${!kw && g.name === group ? ' active' : ''}`}
                   onClick={() => {
                     setKw('')
-                    setGroup(g.name)
+                    setGroup((prev) => (prev === g.name ? 'all' : g.name))
                   }}
                 >
                   {g.label}
@@ -1969,12 +2016,89 @@ export function Live(): JSX.Element {
                 <button type="button" className="ltv-ctrl" onClick={() => stepChannel(1)}>
                   下一台 ›
                 </button>
-                <button type="button" className="ltv-ctrl" onClick={toggleFullscreen}>
+                <button
+                  type="button"
+                  className="ltv-ctrl"
+                  disabled={!picked}
+                  onClick={() => {
+                    setFsDrawer(false)
+                    setFullMode(true)
+                  }}
+                >
                   全屏
                 </button>
               </div>
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {live?.total && fullMode ? (
+        <div className="ltv-fs-layer">
+          <div className="ltv-fs-click" onClick={() => setFsDrawer((v) => !v)} />
+          <div className="ltv-fs-hud">
+            <div className="ltv-fs-top">
+              <span className="ltv-fs-live">● LIVE</span>
+              <b className="ltv-fs-name">{picked?.name || '未选择频道'}</b>
+              <span className="ltv-fs-sub">
+                {epgInfo.current ? `正在播：${epgInfo.current.title}` : '直播中'} · 1080P
+              </span>
+              <span className="grow" />
+              <button type="button" className="ltv-fs-btn" onClick={(e) => { e.stopPropagation(); stepChannel(-1) }}>
+                ‹ 上一台
+              </button>
+              <button type="button" className="ltv-fs-btn" onClick={(e) => { e.stopPropagation(); stepChannel(1) }}>
+                下一台 ›
+              </button>
+              <button type="button" className="ltv-fs-btn" onClick={(e) => { e.stopPropagation(); setFullMode(false) }}>
+                退出全屏
+              </button>
+            </div>
+            <div className="ltv-fs-hint">单击画面，从左侧呼出频道列表</div>
+          </div>
+          <aside className={`ltv-fs-drawer${fsDrawer ? ' open' : ''}`} onClick={(e) => e.stopPropagation()}>
+            <div className="ltv-fs-drawer-head">
+              <h3>频道列表</h3>
+              <span>
+                {categoryGroups.length} 组 · {shown.length} 频道
+              </span>
+            </div>
+            <div className="ltv-fs-groups">
+              {categoryGroups.map((g) => (
+                <button
+                  type="button"
+                  key={g.name}
+                  className={`ltv-fs-group${!kw && group === g.name ? ' on' : ''}`}
+                  onClick={() => {
+                    setKw('')
+                    setGroup((prev) => (prev === g.name ? 'all' : g.name))
+                  }}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <div className="ltv-fs-list">
+              {shown.map((c) => {
+                const ms = bestLatency(c, health)
+                return (
+                  <div
+                    key={`${c.group}::${c.name}`}
+                    className={`ltv-fs-chan${picked?.name === c.name ? ' on' : ''}`}
+                    onClick={() => {
+                      void play(c)
+                      setFsDrawer(false)
+                    }}
+                  >
+                    <span className="ltv-fs-chan-nm">{c.name}</span>
+                    <span className="ltv-fs-chan-ms">{ms !== undefined ? `${ms}ms` : ''}</span>
+                  </div>
+                )
+              })}
+              {!shown.length ? <div className="ltv-fs-empty">这个分组下没有频道</div> : null}
+            </div>
+            <div className="ltv-fs-foot">单击画面收起 · 点频道换台</div>
+          </aside>
         </div>
       ) : null}
 
